@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirFly Gate Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* Plan: the same gate-display world as the passenger site, laid out as a console for the agent at the podium.
+   Amber is the accent; green/red are status only. Left: manifest and plan. Right: negotiation desk. */
+:root{
+  --bg:#001a38; --panel:#00264d; --panel2:#03315f; --line:#1c4a7c;
+  --text:#f4f7fb; --dim:#a9bdd6; --amber:#ff5a73; --amber-dim:#8f2a48;
+  --ok:#5ad68c; --bad:#ffa35c;
+  --display:'Big Shoulders Display','Arial Narrow',sans-serif;
+  --mono:'B612 Mono',ui-monospace,Menlo,Consolas,monospace;
+  --body:'B612',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{border-top:6px solid #c01933}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5}
+h1,h2,h3{margin:0;font-weight:800}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<p style="max-width:1180px;margin:0 auto;padding:10px 16px 0;font-size:12px"><a href="index.html" style="color:var(--dim)">← AirFly home</a></p>
+
+<style>
+.top{max-width:1240px;margin:0 auto;padding:20px 16px 14px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
+.mark{font-family:var(--display);font-size:44px;line-height:.9;letter-spacing:.02em;color:var(--amber)}
+.mark small{display:block;font-family:var(--body);font-weight:400;font-size:13px;letter-spacing:0;color:var(--dim);margin-top:6px}
+.strip{display:flex;flex-wrap:wrap;gap:6px 22px;font-family:var(--mono);font-size:13px;color:var(--dim)}
+.strip b{display:block;color:var(--text);font-size:16px;font-weight:700}
+.strip span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+</style>
+<header class="top">
+  <h1 class="mark">AirFly Gate Console<small id="hSub">Seattle-Tacoma (SEA) · Delta DL 560 · negotiate the lowest price per seat</small></h1>
+  <div class="strip" aria-label="Flight">
+    <div><span>Flight</span><b id="hFn">DL 560</b></div>
+    <div><span>Route</span><b id="hRoute">SEA → ATL</b></div>
+    <div><span>Departs</span><b id="hDep">15:55</b></div>
+    <div><span>Arrives</span><b id="hArr">23:39</b></div>
+    <div><span>Aircraft</span><b id="hAc">A321neo</b></div>
+  </div>
+</header>
+
+<style>
+.tiles{max-width:1240px;margin:0 auto 16px;padding:0 16px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;perspective:600px}
+@media (max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}
+.tile span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.tile b{display:block;font-family:var(--mono);font-size:24px;color:var(--amber);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile b.ok{color:var(--ok)}.tile b.bad{color:var(--bad)}.tile b.dim{color:var(--dim)}
+.tile small{display:block;color:var(--dim);font-size:11.5px;line-height:1.35}
+.flip{animation:flip .4s ease-out}
+@keyframes flip{0%{transform:rotateX(90deg);opacity:.2}100%{transform:none;opacity:1}}
+</style>
+<section class="tiles" aria-label="Summary">
+  <div class="tile"><span>Seats to clear</span><b id="tK">–</b><small id="tKs"></small></div>
+  <div class="tile"><span>Committed so far</span><b id="tC">–</b><small id="tCs"></small></div>
+  <div class="tile"><span>Finish with auction plan</span><b id="tP">–</b><small id="tPs">total cost to Delta</small></div>
+  <div class="tile"><span>Finish with the old ladder</span><b id="tL">–</b><small id="tLs">offers rising from $200</small></div>
+  <div class="tile"><span>Saved by the plan</span><b id="tD" class="dim">–</b><small id="tDs"></small></div>
+</section>
+
+<style>
+.grid{max-width:1240px;margin:0 auto;padding:0 16px 8px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.card h2{font-family:var(--display);font-size:24px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:10px}
+.card h2 em{font-style:normal;font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.06em;color:var(--dim);margin-left:8px;text-transform:none}
+.btn{background:#c01933;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--line);font-weight:400}
+.btn.ok{background:var(--ok);color:#04210f}
+.btn[disabled]{opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.chip{background:none;border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--amber);color:var(--amber);background:#44182f}
+.tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px}
+.tbl th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:400;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+.tbl td{padding:6px;border-bottom:1px solid #0d3a6b;vertical-align:top}
+.tbl td small{display:block;color:var(--dim);font-size:11px}
+.tbl .r{text-align:right}
+.tbl tr.row{cursor:pointer}
+.tbl tr.row:hover td{background:#04305e}
+.tbl tr.sel td{background:#3a1530;color:var(--amber)}
+.tbl tr.done td{color:var(--ok)}
+.tbl tr.prot td{color:#8199b5}
+.tag{font-size:10px;border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:6px;color:var(--dim)}
+.tag.plan{border-color:var(--ok);color:var(--ok)}
+.scroll{overflow:auto;max-height:340px}
+.note{color:var(--dim);font-size:12.5px;margin:10px 0 0}
+</style>
+<main class="grid">
+  <div class="stack">
+    <section class="card" aria-labelledby="manH">
+      <h2 id="manH">Passenger manifest<em>click a row to negotiate</em></h2>
+      <div class="chips" id="filters" role="group" aria-label="Filter passengers"></div>
+      <div class="scroll">
+        <table class="tbl">
+          <thead><tr><th>Party</th><th>Seats</th><th>Flex</th><th>Posted in app</th><th>Status</th></tr></thead>
+          <tbody id="man"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="planH">
+      <h2 id="planH">Auction plan<em>cheapest way to clear the remaining seats</em></h2>
+      <div class="scroll" style="max-height:260px">
+        <table class="tbl">
+          <thead><tr><th>Party</th><th>Seats</th><th>Rebook on</th><th class="r">Posted (value)</th><th class="r">Pays each</th><th class="r">Cost to Delta</th></tr></thead>
+          <tbody id="plan"></tbody>
+        </table>
+      </div>
+      <p class="note" id="planNote"></p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+        <button id="fill" class="btn" type="button">Fill remaining seats with this plan</button>
+        <button id="reset" class="btn ghost" type="button">Reset scenario</button>
+        <button id="next" class="btn" type="button">Next demo flight →</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <style>
+    .fld label,.perks legend{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px;padding:0}
+    select,.money{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+    select{padding:9px 10px;font-family:var(--mono);font-size:13px}
+    select:disabled{opacity:.45}
+    .money{display:flex;align-items:center;padding:0 10px}
+    .money span{font-family:var(--mono);color:var(--amber)}
+    .money input{width:100%;min-width:0;background:none;border:0;padding:9px 6px;font-family:var(--mono);font-size:16px}
+    input[type=checkbox]{accent-color:var(--amber);width:18px;height:18px}
+    .who{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:12px}
+    .who b{font-family:var(--display);font-size:26px;letter-spacing:.04em;color:var(--amber)}
+    .who span{font-family:var(--mono);font-size:12px;color:var(--dim)}
+    .coach{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+    @media (max-width:520px){.coach{grid-template-columns:minmax(0,1fr)}}
+    .coach div{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+    .coach span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+    .coach b{display:block;font-family:var(--mono);font-size:20px;color:var(--amber)}
+    .coach small{display:block;color:var(--dim);font-size:11.5px;line-height:1.35}
+    .setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-bottom:12px}
+    .setup .span2{grid-column:1 / -1}
+    .rowflex{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+    .rowflex label{display:flex;align-items:center;gap:8px;cursor:pointer}
+    .rowflex select{flex:1;min-width:190px}
+    .rowflex small{color:var(--dim);font-family:var(--mono);font-size:11px}
+    .preview{font-size:13px;min-height:42px;margin:8px 0 10px;color:var(--dim)}
+    .preview b.good{color:var(--ok)}.preview b.over{color:var(--bad)}
+    .offerrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+    .log{display:flex;flex-direction:column;gap:8px;margin:14px 0 0;max-height:260px;overflow-y:auto}
+    .msg{max-width:90%;padding:8px 12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+    .msg.me{background:#44182f;border:1px solid var(--amber-dim);align-self:flex-end}
+    .msg.cu{background:var(--panel2);border-left:3px solid var(--dim);align-self:flex-start}
+    .msg.sys{align-self:center;max-width:100%;font-family:var(--mono);font-size:12px;color:var(--dim);text-align:center;padding:2px 0}
+    .deal{border:1px dashed var(--ok);border-radius:8px;padding:12px 14px;margin-top:12px;background:#0f1d15}
+    .deal h3{font-family:var(--display);font-size:20px;letter-spacing:.05em;color:var(--ok);text-transform:uppercase}
+    .deal p{margin:4px 0 8px;font-size:13px}
+    .empty{color:var(--dim);font-size:14px}
+    .empty ol{padding-left:20px;margin:8px 0}
+    </style>
+    <section class="card" aria-labelledby="deskH">
+      <h2 id="deskH">Negotiation desk<em>the price you can't beat, and the lowest they'll take</em></h2>
+      <div id="deskEmpty" class="empty">
+        Pick a passenger from the manifest. The console then shows:
+        <ol>
+          <li><b>Don't pay more than</b>: the highest cash price per person that still beats the auction plan. Above it, take the plan instead.</li>
+          <li><b>Suggested offer</b>: an opening that leaves room to move, then the next step after each counter.</li>
+          <li><b>Sweeteners</b>: Sky Club access or a hotel room can close a gap for less than the same value in cash.</li>
+        </ol>
+        Passengers who posted an offer in the AirFly app have already told you their price. Passengers who didn't are negotiated live, and their lowest price stays hidden until they accept.
+      </div>
+      <div id="desk" hidden>
+        <div class="who"><b id="dName"></b><span id="dMeta"></span></div>
+        <div class="coach">
+          <div><span>Don't pay more than</span><b id="cCeil">–</b><small id="cCeilS"></small></div>
+          <div><span>Suggested offer</span><b id="cSug">–</b><small id="cSugS"></small></div>
+          <div><span>Their last word</span><b id="cLast">–</b><small id="cLastS"></small></div>
+        </div>
+        <div class="setup">
+          <div class="fld"><label for="dFlex">Flexibility they told you</label>
+            <select id="dFlex">
+              <option value="1">1 · Lowest · up to 3 h late</option>
+              <option value="2">2 · up to 6 h late, connections OK</option>
+              <option value="3">3 · up to 12 h late</option>
+              <option value="4">4 · up to 24 h late</option>
+              <option value="5">5 · Highest · up to 48 h late</option>
+            </select></div>
+          <div class="fld"><label for="dSplit">Party</label>
+            <label class="rowflex" for="dSplit" style="min-height:40px"><input type="checkbox" id="dSplit"> <span id="dSplitT">OK to split up</span></label></div>
+          <div class="fld"><label for="dForm">Pay them as</label>
+            <select id="dForm">
+              <option value="cash">Cash</option>
+              <option value="voucher">Delta travel voucher</option>
+              <option value="miles">SkyMiles</option>
+            </select></div>
+          <div class="fld"><label for="dUpg">Seat upgrade</label>
+            <select id="dUpg">
+              <option value="none">None</option>
+              <option value="comfort">Comfort+ · ~$35</option>
+              <option value="first">First Class · ~$110</option>
+            </select></div>
+          <div class="span2 rowflex">
+            <label for="dLounge"><input type="checkbox" id="dLounge"> Sky Club access <small>~$50 each to Delta</small></label>
+            <label for="dHotel"><input type="checkbox" id="dHotel"> Airport hotel</label>
+            <label for="dHotelPick" hidden>Hotel</label>
+            <select id="dHotelPick" disabled>
+              <option value="country">Country Inn &amp; Suites · ~$105</option>
+              <option value="courtyard" selected>Courtyard SeaTac · ~$130</option>
+              <option value="doubletree">DoubleTree Seattle Airport · ~$150</option>
+            </select>
+          </div>
+        </div>
+        <div class="offerrow">
+          <div class="fld"><label for="dPrice">Your offer (value to them, per person)</label>
+            <div class="money"><span>$</span><input id="dPrice" type="number" inputmode="numeric" min="20" max="1500" step="5" placeholder="0"></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="dUse" class="btn ghost" type="button">Use suggestion</button>
+            <button id="dOffer" class="btn" type="button">Make offer</button>
+          </div>
+        </div>
+        <p class="preview" id="dPreview"></p>
+        <div class="log" id="dLog" role="log" aria-live="polite"></div>
+        <div class="deal" id="dDeal" hidden></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="comH">
+      <h2 id="comH">Committed rebookings<em>this flight</em></h2>
+      <div class="scroll" style="max-height:260px">
+        <table class="tbl">
+          <thead><tr><th>Party</th><th>Rebooked on</th><th class="r">Paid each</th><th>Extras</th><th class="r">Cost to Delta</th><th class="r">Saved</th></tr></thead>
+          <tbody id="com"></tbody>
+        </table>
+      </div>
+      <p class="note" id="comNote"></p>
+    </section>
+  </div>
+</main>
+
+<style>
+.foot{max-width:1240px;margin:0 auto;padding:8px 16px 32px;color:var(--dim);font-size:12.5px;display:grid;gap:6px}
+.foot b{color:var(--text);font-weight:700}
+</style>
+<footer class="foot">
+  <p><b>Where the ceiling comes from.</b> It is the same clearing price the passenger site pays. If this passenger entered the auction with the same flexibility and extras, the most they could ask and still be chosen over the others is the most you should ever pay them. Beating it is pure saving. Missing it just means taking the auction plan.</p>
+  <p><b>Why sweeteners.</b> A Sky Club visit costs Delta about $50 and a hotel room $105 to $150, but a passenger usually values them below their cost, so offering them can be cheaper than cash only when the passenger values them more than Delta pays. The console shows the true total cost either way, so you can see which mix is cheapest.</p>
+  <p><b>What's real.</b> Flight numbers and nonstop times are from public Delta schedule listings (2025 to 2026) and may differ by season; the Minneapolis and Detroit connections on Atlanta flights use typical times, not specific flight numbers. Lounge and hotel prices are typical published rates. The oversold flight, seat counts, passengers and their prices are simulated, and customers answer by simple rules, not like real people.</p>
+</footer>
+<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made.</p>
+
+
+<script>
+(function(){
+'use strict';
+var CAP=1500,HOTEL_STD=130,HOTEL_H=8,MEAL=25,MEAL_H=3,LOUNGE=50;
+/* Vouchers and miles: the passenger values them at a discount to face, but they cost Delta even less. */
+var VOUCHER_VAL=0.85,VOUCHER_COST=0.6,MILE_VAL=0.009,MILE_COST=0.004;
+var FORMF={cash:1,voucher:VOUCHER_COST/VOUCHER_VAL,miles:MILE_COST/MILE_VAL};
+var UPGC={none:0,comfort:35,first:110},UPGN={comfort:'Comfort+ upgrade',first:'First Class upgrade'};
+var TIER={1:3,2:6,3:12,4:24,5:48};
+var HOTELS={
+  country:{name:'Country Inn & Suites Seattle-Tacoma Airport',short:'Country Inn & Suites',rate:105},
+  courtyard:{name:'Courtyard by Marriott Seattle SeaTac Airport',short:'Courtyard SeaTac',rate:130},
+  doubletree:{name:'DoubleTree by Hilton Seattle Airport',short:'DoubleTree Seattle Airport',rate:150}
+};
+var HOTEL_KEYS=['country','courtyard','doubletree'];
+var SURN=['Nguyen','Patel','Kim','Garcia','Okafor','Schmidt','Rossi','Tanaka','Haddad','Olsen','Silva','Cohen','Mbeki','Larsen','Dubois','Ibarra','Chen','Murphy','Singh','Novak','Bauer','Reyes','Walker','Ito','Costa','Hall','Park','Ali','Moreau','Young'];
+var $=function(id){return document.getElementById(id)};
+var money=function(n){return '$'+Math.round(n).toLocaleString('en-US')};
+var round5=function(x){return Math.round(x/5)*5};
+function payAmt(v,form){return form==='voucher'?'a '+money(round5(v/VOUCHER_VAL))+' travel voucher':form==='miles'?(Math.round(v/MILE_VAL/100)*100).toLocaleString('en-US')+' SkyMiles':money(v)}
+
+/* ---------- seeded randomness ---------- */
+var rand;
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(){var u=0,v=0;while(!u)u=rand();while(!v)v=rand();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+/* ---------- auction engine (same as the passenger site) ---------- */
+function rebookCost(f){return f.seatCost+(f.depLate>=HOTEL_H?HOTEL_STD:0)+(f.depLate>=MEAL_H?MEAL:0)}
+function feasible(p,f){return !p.protected&&p.ask<=CAP&&f.arrLate<=p.maxDelay}
+function optionsFor(p,flights){
+  var m=flights.length,sz=p.size||1,opts=[],ok=flights.map(function(f){return f.seats>0&&feasible(p,f)}),j;
+  if(!p.split||sz===1){
+    for(j=0;j<m;j++)if(ok[j]&&sz<=flights[j].seats){var v=new Array(m).fill(0);v[j]=sz;opts.push(v)}
+  }else{
+    (function rec(j,left,vec){
+      if(j===m){if(left===0)opts.push(vec.slice());return}
+      var mx=ok[j]?Math.min(left,flights[j].seats):0;
+      for(var n=0;n<=mx;n++){vec[j]=n;rec(j+1,left-n,vec)}
+      vec[j]=0;
+    })(0,sz,new Array(m).fill(0));
+  }
+  return opts;
+}
+function optCost(p,vec,flights){
+  var c=0;
+  for(var j=0;j<vec.length;j++){
+    var n=vec[j];if(!n)continue;var f=flights[j];
+    c+=n*(p.ask*(p.payf||1)+rebookCost(f)+(p.lounge?LOUNGE:0)+(p.upgc||0));
+    if(p.hotel)c+=Math.ceil(n/2)*(f.depLate>=HOTEL_H?Math.max(0,p.hotel-HOTEL_STD):p.hotel);
+  }
+  return c;
+}
+function solve(pool,flights,k){
+  var assign=new Map();
+  if(k<=0||!pool.length)return {assign:assign,freed:0};
+  var m=flights.length,stride=[],dims=[],SZ=1,j,s;
+  for(j=0;j<m;j++){dims[j]=flights[j].seats+1;stride[j]=SZ;SZ*=dims[j]}
+  var digit=new Int8Array(SZ*m),tot=new Int16Array(SZ);
+  for(s=0;s<SZ;s++){var t=0;for(j=0;j<m;j++){var d=Math.floor(s/stride[j])%dims[j];digit[s*m+j]=d;t+=d}tot[s]=t}
+  var n=pool.length,dp=new Float64Array(SZ).fill(Infinity),choice=new Int16Array(n*SZ),optsAll=[];
+  dp[0]=0;
+  for(var i=0;i<n;i++){
+    var opts=optionsFor(pool[i],flights).map(function(v){
+      var delta=0;for(var q=0;q<m;q++)delta+=v[q]*stride[q];
+      return {vec:v,delta:delta,cost:optCost(pool[i],v,flights)};
+    });
+    optsAll.push(opts);
+    var ndp=Float64Array.from(dp);
+    for(s=0;s<SZ;s++){
+      if(dp[s]===Infinity)continue;
+      for(var o=0;o<opts.length;o++){
+        var op=opts[o],fits=true;
+        for(j=0;j<m;j++)if(digit[s*m+j]+op.vec[j]>flights[j].seats){fits=false;break}
+        if(!fits)continue;
+        var s2=s+op.delta,c=dp[s]+op.cost;
+        if(c<ndp[s2]-1e-9){ndp[s2]=c;choice[i*SZ+s2]=o+1}
+      }
+    }
+    dp=ndp;
+  }
+  var best=-1,bt=-1;
+  for(s=0;s<SZ;s++){
+    if(dp[s]===Infinity||tot[s]<k)continue;
+    if(best<0||dp[s]<dp[best])best=s;
+  }
+  if(best<0){
+    for(s=1;s<SZ;s++){
+      if(dp[s]===Infinity)continue;
+      if(best<0||tot[s]>bt||(tot[s]===bt&&dp[s]<dp[best])){best=s;bt=tot[s]}
+    }
+  }
+  if(best<0)return {assign:assign,freed:0};
+  var cur=best;
+  for(i=n-1;i>=0;i--){
+    var c2=choice[i*SZ+cur];
+    if(c2>0){var op2=optsAll[i][c2-1];assign.set(pool[i].id,op2.vec);cur-=op2.delta}
+  }
+  return {assign:assign,freed:tot[best]};
+}
+function wins(pool,flights,k,id,ask){
+  var c=pool.map(function(p){return p.id===id?Object.assign({},p,{ask:ask}):p});
+  return solve(c,flights,k).assign.has(id);
+}
+function critical(pool,flights,k,id){
+  if(wins(pool,flights,k,id,CAP))return CAP;
+  var p=pool.find(function(x){return x.id===id}),lo=p.ask,hi=CAP;
+  for(var it=0;it<11;it++){var mid=(lo+hi)/2;if(wins(pool,flights,k,id,mid))lo=mid;else hi=mid}
+  return lo;
+}
+function hotelRate(key){return key?HOTELS[key].rate:0}
+
+/* ---------- scenario ---------- */
+var S;
+/* ---------- demo flights ----------
+   Nonstop flight numbers and times come from public Delta schedule listings for SEA (2025-26); times shift by season.
+   Connections through MSP and DTW use typical times, not specific flight numbers. Each stop is [flight, SEA departs, arrives (local), arrival day offset]. */
+var SCEN_DEST={
+  ATL:{city:'Atlanta',tz:3,fare:1.0,note:'Nonstop flight numbers and times come from public Delta schedule listings. The Minneapolis and Detroit connections use typical times, not specific flight numbers.',
+    stops:[['DL 569','06:00','13:41'],['DL 562','07:25','15:14'],['DL 554','11:42','19:29'],['DL 542','14:05','21:47'],['DL 560','15:55','23:39'],['DL 567','21:55','05:34',1],['DL 652','23:10','06:50',1]],
+    conns:[['DL 1629 + DL 912','via Salt Lake City, 1 stop','16:55','05:13',1],['DL via MSP','via Minneapolis, 1 stop (typical times)','17:35','06:55',1],['DL via DTW','via Detroit, red-eye, 1 stop (typical times)','22:30','08:40',1]]},
+  SLC:{city:'Salt Lake City',tz:1,fare:0.7,note:'All flight numbers and times come from public Delta schedule listings for SEA to Salt Lake City.',
+    stops:[['DL 1128','05:30','08:34'],['DL 1016','09:33','12:46'],['DL 1265','11:30','14:40'],['DL 1120','13:30','16:35'],['DL 1165','17:00','20:03'],['DL 1239','19:54','22:59']],conns:[]},
+  LAX:{city:'Los Angeles',tz:0,fare:0.6,note:'All flight numbers and times come from public Delta schedule listings for SEA to Los Angeles.',
+    stops:[['DL 1628','07:15','10:09'],['DL 2769','10:35','13:23'],['DL 2914','12:31','15:13'],['DL 2830','15:21','17:59'],['DL 2861','17:37','20:20'],['DL 2854','19:55','22:47'],['DL 2512','21:20','23:59']],conns:[]}
+};
+var SCENARIOS=[
+  {dest:'ATL',fn:'DL 560',dep:'15:55',arr:'23:39',ac:'Airbus A321neo',seat:'14C',k:6},
+  {dest:'SLC',fn:'DL 1165',dep:'17:00',arr:'20:03',ac:'Boeing 737-900',seat:'12D',k:4},
+  {dest:'LAX',fn:'DL 2861',dep:'17:37',arr:'20:20',ac:'Boeing 737-900',seat:'9F',k:4},
+  {dest:'ATL',fn:'DL 542',dep:'14:05',arr:'21:47',ac:'Boeing 737-900',seat:'22A',k:5},
+  {dest:'SLC',fn:'DL 1016',dep:'09:33',arr:'12:46',ac:'Boeing 737-800',seat:'18B',k:3},
+  {dest:'LAX',fn:'DL 2914',dep:'12:31',arr:'15:13',ac:'Airbus A321neo',seat:'15A',k:5}
+];
+function tmins(t){var a=t.split(':');return (+a[0])*60+(+a[1])}
+/* Later flights only: same-day departures after the oversold one, plus the same schedule the next day. */
+function buildScenario(idx,rnd){
+  var sc=SCENARIOS[idx%SCENARIOS.length],D=SCEN_DEST[sc.dest],depO=tmins(sc.dep),arrO=tmins(sc.arr)-D.tz*60,cand=[];
+  function add(id,note,dep,d,arr,ad,cost){
+    var depS=tmins(dep)+1440*d,arrS=tmins(arr)+1440*ad-D.tz*60,dl=(depS-depO)/60;
+    if(dl<=0.01)return;
+    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:cost});
+  }
+  D.stops.forEach(function(s){
+    [0,1].forEach(function(d){
+      var late=(tmins(s[1])+1440*d-depO)/60;
+      add(s[0],d===0?(tmins(s[1])>=1260?'nonstop, overnight':'nonstop, later today'):(late<20?'nonstop, next morning':'nonstop, next day'),s[1],d,s[2],(s[3]||0)+d,20);
+    });
+  });
+  D.conns.forEach(function(c){add(c[0],c[1],c[2],0,c[3],c[4],40)});
+  cand.sort(function(a,b){return a.depLate-b.depLate});
+  cand=cand.slice(0,8);
+  cand.forEach(function(f){f.seats=1+Math.floor(rnd()*3)});
+  function prod(){return cand.reduce(function(a,f){return a*(f.seats+1)},1)}
+  while(prod()>9000){var m=cand.reduce(function(b,f){return f.seats>b.seats?f:b},cand[0]);m.seats--}
+  var tot=cand.reduce(function(a,f){return a+f.seats},0);
+  for(var i=0;tot<sc.k+2&&i<cand.length;i++){if(cand[i].seats<3){cand[i].seats++;tot++}}
+  return {sc:sc,D:D,flights:cand,k:sc.k};
+}
+
+var round=0;
+/* 30 parties. Volunteers posted a price in the AirFly app (so their lowest price is known).
+   The others have not; their lowest price is hidden and tends to be higher. */
+function makeManifest(){
+  var list=[],row=6;
+  for(var i=0;i<30;i++){
+    var z=rand()*100,size=z<62?1:z<82?2:z<94?3:4;
+    var r=rand()*100,flex=r<10?1:r<30?2:r<60?3:r<85?4:5;
+    var vol=rand()<0.5,base=1.25-0.1*flex;
+    var res=Math.max(40,Math.round(vol?Math.exp(5.9+0.5*gauss())*base*S.D.fare:Math.exp(6.35+0.45*gauss())*base*S.D.fare));
+    var lounge=vol&&rand()<0.25,hotel=vol&&rand()<0.15?HOTEL_KEYS[Math.floor(rand()*3)]:null;
+    var split=vol&&size>1&&rand()<0.2;
+    var fr=rand(),ur=rand(),form=vol&&fr<0.2?'voucher':vol&&fr<0.3?'miles':'cash',upg=vol&&ur<0.08?'first':vol&&ur<0.2?'comfort':'none';
+    var letters='ABCDEF'.slice(0,size);
+    list.push({id:'P'+i,name:SURN[i],seats:(row+Math.floor(i/2))+letters.charAt(0)+(size>1?'–'+letters.charAt(size-1):''),
+      size:size,res:res,flex:flex,volunteer:vol,lounge:lounge,hotel:hotel,split:split,form:form,upg:upg,protected:i===9,status:'open',deal:null});
+  }
+  return list;
+}
+function init(){
+  rand=mulberry(560+round*977);
+  var scn=buildScenario(round,rand);
+  S={k:scn.k,k0:scn.k,sc:scn.sc,D:scn.D,flights:scn.flights,pax:null,committed:[],sel:null,neg:null,filter:'all'};
+  S.pax=makeManifest();
+  S.pax[9].size=1;S.pax[9].seats='9A';S.pax[9].volunteer=false;
+}
+function toPass(p,ask){
+  return {id:p.id,ask:ask==null?p.res:ask,maxDelay:TIER[p.flex],protected:false,lounge:p.lounge,hotel:hotelRate(p.hotel),payf:FORMF[p.form||'cash'],upgc:UPGC[p.upg||'none'],size:p.size,split:p.split};
+}
+function auctionPool(){return S.pax.filter(function(p){return p.volunteer&&p.status==='open'&&!p.protected}).map(function(p){return toPass(p)})}
+function paxById(id){return S.pax.find(function(p){return p.id===id})}
+function defaultSetup(x){return {tier:x.flex,lounge:x.lounge,hotel:x.hotel,split:x.split,form:x.form||'cash',upg:x.upg||'none'}}
+function ghostFor(x,setup,ask){
+  return {id:'G',ask:ask,maxDelay:TIER[setup.tier],protected:false,lounge:!!setup.lounge,hotel:hotelRate(setup.hotel),payf:FORMF[setup.form||'cash'],upgc:UPGC[setup.upg||'none'],size:x.size,split:!!setup.split&&x.size>1};
+}
+/* highest cash per person worth paying: the clearing price this party would get in the auction */
+function ceilingFor(x,setup){
+  if(S.k<=0||x.protected)return null;
+  var pool=auctionPool().filter(function(p){return p.id!==x.id}).concat([ghostFor(x,setup,0)]);
+  if(!wins(pool,S.flights,S.k,'G',0))return null;
+  return Math.floor(critical(pool,S.flights,S.k,'G'));
+}
+function extrasText(setup){
+  var a=[];if(setup.lounge)a.push('Sky Club access');if(setup.upg&&setup.upg!=='none')a.push(UPGN[setup.upg]);if(setup.hotel)a.push(HOTELS[setup.hotel].short+' room');return a.join(' + ');
+}
+
+/* ---------- plan, ladder, placement ---------- */
+function computePlan(){
+  var pool=auctionPool(),r=solve(pool,S.flights,S.k),rows=[],total=0;
+  r.assign.forEach(function(vec,id){
+    var p=pool.find(function(q){return q.id===id}),pay=Math.max(p.ask,Math.round(critical(pool,S.flights,S.k,id)));
+    var cost=optCost(Object.assign({},p,{ask:pay}),vec,S.flights);
+    rows.push({id:id,vec:vec,pay:pay,cost:cost});total+=cost;
+  });
+  return {rows:rows,total:total,freed:r.freed,short:Math.max(0,S.k-r.freed)};
+}
+function computeLadder(){
+  var open=S.pax.filter(function(p){return p.status==='open'&&!p.protected});
+  var seats=S.flights.map(function(f){return f.seats}),freed=0,cost=0,taken={},offer=200;
+  while(freed<S.k&&offer<=CAP){
+    open.forEach(function(p){
+      if(freed>=S.k||taken[p.id]||p.res>offer)return;
+      for(var j=0;j<S.flights.length;j++){
+        var f=S.flights[j];
+        if(f.arrLate<=TIER[p.flex]&&seats[j]>=p.size){
+          seats[j]-=p.size;taken[p.id]=1;freed+=p.size;
+          var vec=S.flights.map(function(){return 0});vec[j]=p.size;
+          cost+=optCost(toPass(p,offer),vec,S.flights);break;
+        }
+      }
+    });
+    offer+=100;
+  }
+  return {cost:cost,freed:freed,short:Math.max(0,S.k-freed)};
+}
+/* where to put a party that accepted `cash`: the placement that leaves the cheapest plan for everyone else */
+function bestPlacement(x,setup,cash){
+  var xp=Object.assign(toPass(x,cash),{maxDelay:TIER[setup.tier],lounge:!!setup.lounge,hotel:hotelRate(setup.hotel),payf:FORMF[setup.form||'cash'],upgc:UPGC[setup.upg||'none'],split:!!setup.split&&x.size>1});
+  var opts=optionsFor(xp,S.flights),best=null;
+  var rest=auctionPool().filter(function(p){return p.id!==x.id}),kRem=Math.max(0,S.k-x.size);
+  opts.forEach(function(v){
+    var fl=S.flights.map(function(f,j){return Object.assign({},f,{seats:f.seats-v[j]})});
+    var r=solve(rest,fl,kRem),c=0;
+    r.assign.forEach(function(vec,id){c+=optCost(rest.find(function(q){return q.id===id}),vec,fl)});
+    var score=optCost(xp,v,S.flights)+c+1e6*Math.max(0,kRem-r.freed);
+    if(!best||score<best.score)best={vec:v,score:score,cost:optCost(xp,v,S.flights),pass:xp};
+  });
+  return best;
+}
+function quickCost(x,setup,cash){
+  var xp=Object.assign(toPass(x,cash),{maxDelay:TIER[setup.tier],lounge:!!setup.lounge,hotel:hotelRate(setup.hotel),payf:FORMF[setup.form||'cash'],upgc:UPGC[setup.upg||'none'],split:!!setup.split&&x.size>1});
+  var best=null;
+  optionsFor(xp,S.flights).forEach(function(v){var c=optCost(xp,v,S.flights);if(best===null||c<best)best=c});
+  return best;
+}
+function vecText(vec,size){
+  var a=[];vec.forEach(function(n,j){if(n)a.push((size>1?n+' on ':'')+S.flights[j].id)});return a.join(' + ');
+}
+function commit(x,vec,cash,cost,setup,ceil,how){
+  x.status='committed';
+  x.deal={form:setup.form||'cash',vec:vec.slice(),cash:cash,cost:cost,extras:extrasText(setup),saved:ceil!=null?Math.max(0,(ceil-cash)*x.size):null,how:how};
+  S.flights.forEach(function(f,j){f.seats-=vec[j]});
+  S.k=Math.max(0,S.k-x.size);
+  S.committed.push(x);
+}
+
+/* ---------- customer simulator ---------- */
+function perkVal(x,ex){
+  var v=0;if(ex.lounge)v+=40;if(ex.upg==='comfort')v+=25;if(ex.upg==='first')v+=80;
+  if(ex.hotel)v+=0.9*HOTELS[ex.hotel].rate*Math.ceil(x.size/2)/x.size;
+  return v;
+}
+function resEff(x,setup){return Math.max(20,Math.round(x.res-(perkVal(x,setup)-perkVal(x,{lounge:x.lounge,hotel:x.hotel,upg:x.upg}))))}
+/* Accepts at or above their lowest price (less what the extras are worth to them); otherwise counters, giving ground toward their floor. */
+function customerReply(x,neg,cash){
+  var floor=resEff(x,neg.setup);
+  if(cash>=floor||(neg.lastCounter!==null&&cash>=neg.lastCounter))return {accept:true};
+  var c;
+  if(neg.lastCounter===null)c=x.volunteer?floor:round5(floor*1.3);
+  else c=Math.max(floor,round5(neg.lastCounter-0.5*(neg.lastCounter-cash)));
+  if(c<=cash)return {accept:true};
+  return {accept:false,counter:c};
+}
+function suggestFor(neg,ceil){
+  if(ceil==null)return null;
+  var x=paxById(neg.pid);
+  if(neg.lastCounter!==null&&neg.lastOffer!==null){
+    var s=round5(neg.lastOffer+0.5*(neg.lastCounter-neg.lastOffer));
+    s=Math.max(s,neg.lastOffer+5);
+    return Math.min(s,ceil);
+  }
+  if(x.volunteer)return Math.min(x.res,ceil);
+  return Math.max(20,Math.min(ceil,round5(ceil*0.55)));
+}
+
+/* ---------- rendering ---------- */
+function setTile(el,val,cls){
+  val=String(val);
+  if(el.textContent!==val){el.textContent=val;el.classList.remove('flip');void el.offsetWidth;el.classList.add('flip')}
+  if(cls!==undefined)el.className=cls||'';
+}
+function empty(el){while(el.firstChild)el.removeChild(el.firstChild)}
+function td(text,cls,sub){
+  var c=document.createElement('td');c.textContent=text;if(cls)c.className=cls;
+  if(sub){var s=document.createElement('small');s.textContent=sub;c.appendChild(s)}
+  return c;
+}
+function tr(cells,cls){var r=document.createElement('tr');if(cls)r.className=cls;cells.forEach(function(c){r.appendChild(c)});return r}
+
+var plan,ladder;
+function renderHeader(){
+  var sc=S.sc;
+  $('hSub').textContent='Seattle-Tacoma (SEA) · Delta '+sc.fn+' to '+S.D.city+' · negotiate the lowest price per seat';
+  $('hFn').textContent=sc.fn;$('hRoute').textContent='SEA → '+sc.dest;$('hDep').textContent=sc.dep;$('hArr').textContent=sc.arr;$('hAc').textContent=sc.ac;
+  document.title='AirFly Gate Console · '+sc.fn+' to '+S.D.city;
+}
+function renderAll(){
+  renderHeader();
+  plan=computePlan();ladder=computeLadder();
+  renderTiles();renderManifest();renderPlan();renderCommitted();renderDesk();
+}
+function renderTiles(){
+  var spent=S.committed.reduce(function(a,p){return a+p.deal.cost},0);
+  var seatsDone=S.committed.reduce(function(a,p){return a+p.size},0);
+  setTile($('tK'),S.k);
+  $('tKs').textContent=S.k>0?'of '+S.k0+' oversold seats':'flight is clear';
+  setTile($('tC'),money(spent));
+  $('tCs').textContent=S.committed.length?S.committed.length+' parties, '+seatsDone+' seats':'nothing committed yet';
+  var pt=spent+plan.total,lt=spent+ladder.cost;
+  setTile($('tP'),money(pt));
+  $('tPs').textContent=plan.short>0?'short by '+plan.short+' seat'+(plan.short>1?'s':'')+' from posted offers':'total cost to Delta';
+  setTile($('tL'),money(lt));
+  $('tLs').textContent=ladder.short>0?'short by '+ladder.short+' seat'+(ladder.short>1?'s':''):'offers rising from $200';
+  if(S.k<=0){setTile($('tD'),'–','dim');$('tDs').textContent='nothing left to clear'}
+  else if(plan.short>0||ladder.short>0){setTile($('tD'),'n/a','dim');$('tDs').textContent='one route comes up short'}
+  else{
+    var d=lt-pt;
+    setTile($('tD'),(d>=0?'':'-')+money(Math.abs(d)),d>0?'ok':d<0?'bad':'dim');
+    $('tDs').textContent=d>0?'cheaper than raising offers at the gate':d<0?'costlier than the ladder':'about the same';
+  }
+}
+var FILTERS=[['all','All'],['vol','Volunteers'],['ask','Not asked'],['done','Committed']];
+function renderManifest(){
+  var f=$('filters');empty(f);
+  FILTERS.forEach(function(x){
+    var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=x[1];
+    b.setAttribute('aria-pressed',S.filter===x[0]?'true':'false');
+    b.addEventListener('click',function(){S.filter=x[0];renderManifest()});f.appendChild(b);
+  });
+  var inPlan={};plan.rows.forEach(function(r){inPlan[r.id]=true});
+  var body=$('man');empty(body);
+  S.pax.filter(function(p){
+    return S.filter==='all'||(S.filter==='vol'&&p.volunteer&&p.status==='open')||(S.filter==='ask'&&!p.volunteer&&p.status==='open'&&!p.protected)||(S.filter==='done'&&p.status==='committed');
+  }).forEach(function(p){
+    var status=p.status==='committed'?'Committed':p.protected?'Protected':p.volunteer?'Volunteer':'Not asked';
+    var posted=p.volunteer?money(p.res)+' ea':'–';
+    var sub=p.volunteer?('flex '+p.flex+(p.lounge?' · club':'')+(p.hotel?' · hotel':'')+(p.upg!=='none'?' · upgrade':'')+(p.form!=='cash'?' · '+p.form:'')+(p.split?' · may split':'')):'';
+    var cls=(S.sel===p.id?'row sel':'row')+(p.status==='committed'?' done':'')+(p.protected?' prot':'');
+    var statusCell=td(status);
+    if(inPlan[p.id]){var t=document.createElement('span');t.className='tag plan';t.textContent='IN PLAN';statusCell.appendChild(t)}
+    var row=tr([td(p.name),td(p.seats,null,p.size>1?'party of '+p.size:''),td(p.volunteer?String(p.flex):'?'),td(posted,null,sub),statusCell],cls);
+    if(!p.protected&&p.status==='open')row.addEventListener('click',function(){select(p.id)});
+    body.appendChild(row);
+  });
+}
+function renderPlan(){
+  var body=$('plan');empty(body);
+  plan.rows.forEach(function(r){
+    var p=paxById(r.id);
+    body.appendChild(tr([td(p.name),td(String(p.size)),td(vecText(r.vec,p.size)),td(money(p.res),'r'),td(payAmt(r.pay,p.form),'r'),td(money(r.cost),'r')]));
+  });
+  if(!plan.rows.length)body.appendChild(tr([td(S.k>0?'No posted offers can fill the remaining seats.':'Nothing left to clear.')]));
+  var paid=plan.rows.reduce(function(a,r){return a+r.pay*paxById(r.id).size},0);
+  $('planNote').textContent=plan.rows.length?'Paying the clearing price to each: '+money(paid)+' cash. Total cost to Delta with rebooking and extras: '+money(plan.total)+'. Each person is paid what the next-best bidders set, not their own ask.':'';
+  $('fill').disabled=!plan.rows.length;
+}
+function renderCommitted(){
+  var body=$('com');empty(body);
+  S.committed.forEach(function(p){
+    var d=p.deal;
+    body.appendChild(tr([td(p.name),td(vecText(d.vec,p.size)),td(payAmt(d.cash,d.form),'r'),td(d.extras||'–'),td(money(d.cost),'r'),td(d.saved!=null?money(d.saved):'–','r')]));
+  });
+  if(!S.committed.length)body.appendChild(tr([td('Nothing committed yet.')]));
+  var saved=S.committed.reduce(function(a,p){return a+(p.deal.saved||0)},0);
+  $('comNote').textContent=saved>0?'Negotiated below the ceiling: '+money(saved)+' saved against paying the clearing price.':'';
+}
+
+/* ---------- negotiation desk ---------- */
+function select(id){
+  var x=paxById(id);if(!x||x.protected||x.status!=='open')return;
+  S.sel=id;
+  S.neg={pid:id,setup:defaultSetup(x),log:[],lastOffer:null,lastCounter:null,deal:null,ceil:null};
+  S.neg.ceil=ceilingFor(x,S.neg.setup);
+  renderManifest();renderDesk();
+  var tipo=x.volunteer?'posted '+money(x.res)+' each in the AirFly app':'has not posted a price';
+  addLog('sys',x.name+' party '+tipo+'.');
+}
+function addLog(kind,text){
+  S.neg.log.push({k:kind,t:text});
+  var d=document.createElement('div');d.className='msg '+kind;d.textContent=text;
+  $('dLog').appendChild(d);$('dLog').scrollTop=$('dLog').scrollHeight;
+}
+function renderDesk(){
+  var neg=S.neg,x=neg&&paxById(neg.pid);
+  $('deskEmpty').hidden=!!x;$('desk').hidden=!x;
+  if(!x)return;
+  var su=neg.setup;
+  $('dName').textContent=x.name+' · '+x.seats;
+  $('dMeta').textContent=(x.size>1?'party of '+x.size:'1 traveller')+' · '+(x.volunteer?'volunteer':'not asked yet');
+  $('dFlex').value=String(su.tier);$('dForm').value=su.form||'cash';$('dUpg').value=su.upg||'none';
+  $('dLounge').checked=!!su.lounge;$('dHotel').checked=!!su.hotel;
+  if(su.hotel)$('dHotelPick').value=su.hotel;
+  $('dHotelPick').disabled=!su.hotel;
+  $('dSplit').checked=!!su.split;$('dSplit').disabled=x.size<2;
+  $('dSplitT').textContent=x.size<2?'Travelling alone':'OK to split across routes';
+  var ceil=neg.ceil;
+  $('cCeil').textContent=ceil==null?'none':money(ceil);
+  $('cCeilS').textContent=ceil==null?(S.k<=0?'flight is clear':'no route fits this setup, try more flexibility'):'per person'+(x.size>1?' ('+money(ceil*x.size)+' for the party)':'')+'. Above this, take the auction plan.';
+  var sug=suggestFor(neg,ceil);
+  $('cSug').textContent=sug==null?'–':money(sug);
+  $('cSugS').textContent=sug==null?'':neg.lastCounter!==null?'meets them partway, never above the ceiling':x.volunteer?'what they posted in the app':'opens low and leaves room to move';
+  $('cLast').textContent=neg.lastCounter!==null?money(neg.lastCounter):(x.volunteer?money(x.res):'–');
+  $('cLastS').textContent=neg.lastCounter!==null?'their latest counter per person':(x.volunteer?'posted in the app':'nothing said yet');
+  $('dUse').disabled=sug==null||!!neg.deal;
+  $('dOffer').disabled=!!neg.deal;$('dPrice').disabled=!!neg.deal;
+  updatePreview();
+  var log=$('dLog');empty(log);
+  neg.log.forEach(function(m){var d=document.createElement('div');d.className='msg '+m.k;d.textContent=m.t;log.appendChild(d)});
+  log.scrollTop=log.scrollHeight;
+  renderDeal();
+}
+function updatePreview(){
+  var neg=S.neg,x=paxById(neg.pid),p=$('dPreview');empty(p);
+  var cash=parseFloat($('dPrice').value);
+  if(!(cash>=20)){p.textContent='Enter an offer to see what it costs Delta in total.';return}
+  var c=quickCost(x,neg.setup,cash);
+  if(c==null){p.textContent='No route fits this setup, so no offer can be placed. Raise their flexibility or allow a split.';return}
+  var over=neg.ceil!=null&&cash>neg.ceil;
+  var b=document.createElement('b');b.className=over?'over':'good';
+  b.textContent=over?'Above the ceiling: ':'Within the ceiling: ';
+  p.appendChild(b);
+  p.appendChild(document.createTextNode('at '+money(cash)+' each the cheapest placement costs Delta '+money(c)+' in total (cash, rebooking'+(extrasText(neg.setup)?', '+extrasText(neg.setup):'')+')'+(over?'. The auction plan is cheaper.':'.')));
+}
+function renderDeal(){
+  var neg=S.neg,x=paxById(neg.pid),d=$('dDeal');empty(d);
+  if(!neg.deal){d.hidden=true;return}
+  d.hidden=false;
+  var pl=neg.deal.placement;
+  var h=document.createElement('h3');h.textContent='Deal at '+money(neg.deal.cash)+' of value each';
+  var p1=document.createElement('p');
+  p1.textContent=pl?((neg.setup.form&&neg.setup.form!=='cash'?'Give each traveller '+payAmt(neg.deal.cash,neg.setup.form)+'. ':'')+'Rebook on '+vecText(pl.vec,x.size)+'. Total cost to Delta '+money(pl.cost)+(extrasText(neg.setup)?' including '+extrasText(neg.setup):'')+'.'):'No route fits this setup, so the deal cannot be placed. Change flexibility or allow a split.';
+  var p2=document.createElement('p');
+  if(pl&&neg.ceil!=null){
+    var sv=Math.max(0,(neg.ceil-neg.deal.cash)*x.size);
+    p2.textContent=sv>0?'That is '+money(sv)+' below the clearing price this party would have received in the auction.':'That is at the ceiling, so you gain nothing over the auction plan.';
+  }
+  var b=document.createElement('button');b.type='button';b.className='btn ok';b.textContent='Confirm rebooking';b.disabled=!pl;
+  b.addEventListener('click',confirmDeal);
+  [h,p1,p2,b].forEach(function(e){d.appendChild(e)});
+}
+function makeOffer(){
+  var neg=S.neg,x=paxById(neg.pid);if(!neg||neg.deal)return;
+  var cash=parseFloat($('dPrice').value);
+  if(!(cash>=20&&cash<=CAP)){addLog('sys','Enter an offer between $20 and '+money(CAP)+' per person.');return}
+  var ex=extrasText(neg.setup);
+  addLog('me','You offer '+money(cash)+' each'+(x.size>1?' ('+money(cash*x.size)+' for the party)':'')+(neg.setup.form!=='cash'?', paid as '+payAmt(cash,neg.setup.form):'')+(ex?' plus '+ex:'')+'.');
+  neg.lastOffer=cash;
+  var r=customerReply(x,neg,cash);
+  if(r.accept){
+    addLog('cu','Deal. '+money(cash)+' each works for me.');
+    neg.deal={cash:cash,placement:bestPlacement(x,neg.setup,cash)};
+  }else{
+    var first=neg.lastCounter===null;
+    neg.lastCounter=r.counter;
+    addLog('cu',(first?(x.volunteer?'I posted '+money(r.counter)+' in the app. ':'That is too low. '):(r.counter-cash<=15?'We are close. ':'Getting closer. '))+'I would need '+money(r.counter)+' each.');
+  }
+  renderDesk();
+}
+function confirmDeal(){
+  var neg=S.neg,x=paxById(neg.pid),pl=neg.deal&&neg.deal.placement;if(!pl)return;
+  commit(x,pl.vec,neg.deal.cash,pl.cost,neg.setup,neg.ceil,'negotiated');
+  S.sel=null;S.neg=null;
+  renderAll();
+}
+function fillPlan(){
+  if(!plan.rows.length)return;
+  plan.rows.slice().forEach(function(r){
+    var x=paxById(r.id);
+    commit(x,r.vec,r.pay,r.cost,defaultSetup(x),null,'auction');
+  });
+  S.sel=null;S.neg=null;
+  renderAll();
+}
+
+/* ---------- controls ---------- */
+function setupChanged(){
+  var neg=S.neg,x=paxById(neg.pid);
+  neg.setup={form:$('dForm').value,upg:$('dUpg').value,tier:+$('dFlex').value,lounge:$('dLounge').checked,hotel:$('dHotel').checked?$('dHotelPick').value:null,split:x.size>1&&$('dSplit').checked};
+  neg.ceil=ceilingFor(x,neg.setup);
+  addLog('sys','Setup now: flexibility '+neg.setup.tier+(extrasText(neg.setup)?', '+extrasText(neg.setup):'')+(neg.setup.split?', may split':'')+'.');
+  renderDesk();
+}
+['dFlex','dForm','dUpg','dLounge','dHotel','dHotelPick','dSplit'].forEach(function(id){$(id).addEventListener('change',setupChanged)});
+$('dPrice').addEventListener('input',function(){if(S.neg)updatePreview()});
+$('dPrice').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();makeOffer()}});
+$('dOffer').addEventListener('click',makeOffer);
+$('dUse').addEventListener('click',function(){
+  var s=suggestFor(S.neg,S.neg.ceil);if(s!=null){$('dPrice').value=s;updatePreview()}
+});
+$('fill').addEventListener('click',fillPlan);
+$('reset').addEventListener('click',function(){init();renderAll()});
+$('next').addEventListener('click',function(){round++;init();renderAll()});
+
+init();
+renderAll();
+})();
+</script>
+</body>
+</html>

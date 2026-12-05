@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirFly</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#001a38;--panel:#00264d;--line:#1c4a7c;--text:#f4f7fb;--dim:#a9bdd6;--amber:#ff5a73;
+--display:'Big Shoulders Display','Arial Narrow',sans-serif;--mono:'B612 Mono',ui-monospace,Menlo,monospace;--body:'B612',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html{border-top:6px solid #c01933}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:900px;margin:0 auto;padding:48px 16px 40px}
+.mark{font-family:var(--display);font-weight:800;font-size:76px;line-height:.9;letter-spacing:.02em;color:var(--amber);margin:0}
+.tag{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:10px 0 18px}
+.lead{font-size:18px;max-width:620px;margin:0 0 36px}
+.pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:700px){.pick{grid-template-columns:minmax(0,1fr)}.mark{font-size:56px}}
+.door{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s}
+.door:hover{border-color:var(--amber);transform:translateY(-2px)}
+.door:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.door small{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.door h2{font-family:var(--display);font-weight:800;font-size:34px;letter-spacing:.04em;text-transform:uppercase;margin:0;color:var(--amber)}
+.door p{margin:0;color:var(--text)}
+.door ul{margin:0;padding-left:18px;color:var(--dim);font-size:13.5px}
+.go{margin-top:auto;font-family:var(--mono);font-size:13px;color:var(--amber)}
+.flight{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--dim)}
+.flight b{color:var(--text)}
+.note{color:var(--dim);font-size:12.5px;margin-top:16px}
+@media (prefers-reduced-motion:reduce){.door{transition:none}.door:hover{transform:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1 class="mark">AirFly</h1>
+  <p class="tag">Seattle-Tacoma (SEA) · overbooked flights, priced fairly</p>
+  <p class="lead">When a flight is oversold, name your price and how flexible you are, or negotiate the lowest price at the gate. Who are you today?</p>
+
+  <nav class="pick" aria-label="Choose your role">
+    <a class="door" href="passenger.html">
+      <small>I'm flying</small>
+      <h2>Passenger</h2>
+      <p>Tell the agent what you would take to give up your seat.</p>
+      <ul>
+        <li>Name your price and flexibility (1 to 5)</li>
+        <li>Add Sky Club access or an airport hotel</li>
+        <li>Travelling as a group? Keep together or split up</li>
+      </ul>
+      <span class="go">Open passenger site →</span>
+    </a>
+    <a class="door" href="gate.html">
+      <small>I work the gate</small>
+      <h2>Gate agent</h2>
+      <p>Clear the oversold seats at the lowest cost to Delta.</p>
+      <ul>
+        <li>See the most worth paying each passenger</li>
+        <li>Get a suggested offer and negotiate live</li>
+        <li>Compare the auction plan with raising offers</li>
+      </ul>
+      <span class="go">Open gate console →</span>
+    </a>
+  </nav>
+
+  <div class="flight"><span>Demo flight <b>DL 560</b></span><span><b>SEA → ATL</b></span><span>Departs <b>15:55</b></span><span>6 seats oversold</span></div>
+  <p class="note">Independent prototype, not affiliated with Delta Air Lines. Delta routes and times come from public listings and vary by season; lounge and hotel prices are typical published rates. The oversold flight and passengers are simulated.</p>
+</main>
+</body>
+</html>

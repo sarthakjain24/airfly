@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirFly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* Plan: one dark world, an airport gate display. Amber is the only accent; green/red are status only.
+   Layout: agent chat + offer controls on the left, live gate board on the right. */
+:root{
+  --bg:#001a38; --panel:#00264d; --panel2:#03315f; --line:#1c4a7c;
+  --text:#f4f7fb; --dim:#a9bdd6; --amber:#ff5a73; --amber-dim:#8f2a48;
+  --ok:#5ad68c; --bad:#ffa35c;
+  --display:'Big Shoulders Display','Arial Narrow',sans-serif;
+  --mono:'B612 Mono',ui-monospace,Menlo,Consolas,monospace;
+  --body:'B612',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{border-top:6px solid #c01933}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5}
+h1,h2,h3{margin:0;font-weight:800}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<p style="max-width:1180px;margin:0 auto;padding:10px 16px 0;font-size:12px"><a href="index.html" style="color:var(--dim)">← AirFly home</a></p>
+
+<style>
+.top{max-width:1180px;margin:0 auto;padding:20px 16px 14px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
+.mark{font-family:var(--display);font-size:44px;line-height:.9;letter-spacing:.02em;color:var(--amber)}
+.mark small{display:block;font-family:var(--body);font-weight:400;font-size:13px;letter-spacing:0;color:var(--dim);margin-top:6px}
+.strip{display:flex;flex-wrap:wrap;gap:6px 22px;font-family:var(--mono);font-size:13px;color:var(--dim)}
+.strip b{display:block;color:var(--text);font-size:16px;font-weight:700}
+.strip span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+</style>
+<header class="top">
+  <h1 class="mark">AirFly<small id="hSub">Seattle-Tacoma (SEA) · Delta Air Lines · name your price</small></h1>
+  <div class="strip" aria-label="Your flight">
+    <div><span>Flight</span><b id="hFn">DL 560</b></div>
+    <div><span>Route</span><b id="hRoute">SEA → ATL</b></div>
+    <div><span>Departs</span><b id="hDep">15:55</b></div>
+    <div><span>Arrives</span><b id="hArr">23:39</b></div>
+    <div><span>Aircraft</span><b id="hAc">A321neo</b></div>
+    <div><span>Seat</span><b id="hSeat">14C</b></div>
+  </div>
+</header>
+
+<style>
+.grid{max-width:1180px;margin:0 auto;padding:0 16px 8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.card h2{font-family:var(--display);font-size:24px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:10px}
+.card h2 em{font-style:normal;font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.06em;color:var(--dim);margin-left:8px;text-transform:none}
+.log{height:min(46vh,420px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px;scroll-behavior:smooth}
+.msg{max-width:88%;padding:10px 13px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.ai{background:var(--panel2);border-left:3px solid var(--amber);align-self:flex-start}
+.msg.me{background:#44182f;border:1px solid var(--amber-dim);align-self:flex-end}
+.msg.sys{align-self:center;max-width:100%;background:none;font-family:var(--mono);font-size:12px;color:var(--dim);padding:2px 0;text-align:center}
+.dots{display:inline-flex;gap:4px;padding:4px 0}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--amber);opacity:.35;animation:blink 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes blink{50%{opacity:1}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px;min-height:34px}
+.chip{background:none;border:1px solid var(--amber-dim);color:var(--amber);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.chip:hover{background:#44182f}
+.compose{display:flex;gap:8px;margin-top:8px}
+.compose input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+input::placeholder{color:#8199b5}
+.btn{background:#c01933;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--line);font-weight:400}
+.btn[disabled]{opacity:.4;cursor:default}
+</style>
+<main class="grid">
+  <div class="stack">
+    <section class="card" aria-labelledby="agentH">
+      <h2 id="agentH">Your agent<em>negotiates for you until gate close</em></h2>
+      <div id="log" class="log" role="log" aria-live="polite"></div>
+      <div id="chips" class="chips"></div>
+      <form id="form" class="compose" autocomplete="off">
+        <label for="msg" hidden>Message your agent</label>
+        <input id="msg" type="text" placeholder="e.g. family of 3, $400 each, flexibility 3">
+        <button class="btn" type="submit">Send</button>
+      </form>
+    </section>
+
+    <style>
+    .offer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px 14px;align-items:end}
+    @media (max-width:520px){.offer{grid-template-columns:minmax(0,1fr)}}
+    .fld label,.perks legend{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px;padding:0}
+    .money{display:flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 10px}
+    .money span{font-family:var(--mono);color:var(--amber)}
+    .money input{width:100%;min-width:0;background:none;border:0;padding:10px 6px;font-family:var(--mono);font-size:16px}
+    select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px;font-family:var(--mono);font-size:13px}
+    select:disabled{opacity:.45}
+    .chkrow{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:42px}
+    .chkrow.off{opacity:.45;cursor:default}
+    .perks{grid-column:1 / -1;border:0;margin:0;padding:0;display:grid;gap:10px}
+    .perks .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+    .perks label.chk{display:flex;align-items:center;gap:8px;cursor:pointer}
+    input[type=checkbox]{accent-color:var(--amber);width:18px;height:18px}
+    .perks small{color:var(--dim);font-family:var(--mono);font-size:11px}
+    .perks select{flex:1;min-width:200px}
+    .hint{margin:12px 0 0;font-size:13px;color:var(--dim);min-height:40px}
+    .ctl{display:flex;flex-wrap:wrap;gap:8px}
+    .btn.ok{background:var(--ok);color:#04210f}
+    [hidden]{display:none!important}
+    .dcard{border-color:var(--amber)}
+    .dcard p{margin:0 0 12px;font-size:14px}
+    </style>
+    <section class="card dcard" id="airOffer" aria-labelledby="aoH" hidden>
+      <h2 id="aoH">Offer from Delta<em id="aoKind"></em></h2>
+      <p id="aoText"></p>
+      <div class="ctl">
+        <button id="aoAccept" class="btn ok" type="button">Accept this offer</button>
+        <button id="aoLater" class="btn ghost" type="button">Keep waiting</button>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="offerH">
+      <h2 id="offerH">Your offer<em>edit here or tell your agent</em></h2>
+      <div class="offer">
+        <div class="fld">
+          <label for="price">Your price (value to you, per person)</label>
+          <div class="money"><span>$</span><input id="price" type="number" inputmode="numeric" min="20" max="1500" step="5" placeholder="400"></div>
+        </div>
+        <div class="fld">
+          <label for="flex">How flexible are you? (1 lowest, 5 highest)</label>
+          <select id="flex">
+            <option value="1">1 · Lowest · arrive up to 3 h late</option>
+            <option value="2">2 · up to 6 h late, connections OK</option>
+            <option value="3" selected>3 · up to 12 h late</option>
+            <option value="4">4 · up to 24 h late</option>
+            <option value="5">5 · Highest · up to 48 h late</option>
+          </select>
+        </div>
+        <div class="fld">
+          <label for="party">Travelling together</label>
+          <select id="party">
+            <option value="1" selected>Just me</option>
+            <option value="2">2 travellers</option>
+            <option value="3">3 travellers</option>
+            <option value="4">4 travellers</option>
+            <option value="5">5 travellers</option>
+            <option value="6">6 travellers</option>
+          </select>
+        </div>
+        <div class="fld">
+          <label for="form">Paid to me as</label>
+          <select id="form">
+            <option value="cash" selected>Cash</option>
+            <option value="voucher">Delta travel voucher</option>
+            <option value="miles">SkyMiles</option>
+          </select>
+        </div>
+        <label class="chkrow off" for="split"><input type="checkbox" id="split" disabled> OK to split us across flights</label>
+        <fieldset class="perks">
+          <legend>Also include (for everyone in your party)</legend>
+          <div class="row"><label class="chk" for="lounge"><input type="checkbox" id="lounge"> Delta Sky Club access <small>~$50 each</small></label></div>
+          <div class="row">
+            <label class="chk" for="hotel"><input type="checkbox" id="hotel"> Airport hotel room <small id="roomNote">1 room</small></label>
+            <label for="hotelPick" hidden>Hotel</label>
+            <select id="hotelPick" disabled>
+              <option value="country">Country Inn &amp; Suites · ~$105</option>
+              <option value="courtyard" selected>Courtyard SeaTac · ~$130</option>
+              <option value="doubletree">DoubleTree Seattle Airport · ~$150</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="upg" class="chk">Seat upgrade on the new flight</label>
+            <select id="upg">
+              <option value="none" selected>No upgrade</option>
+              <option value="comfort">Delta Comfort+ · ~$35</option>
+              <option value="first">First Class · ~$110</option>
+            </select>
+          </div>
+        </fieldset>
+      </div>
+      <p id="hint" class="hint"></p>
+      <div class="ctl">
+        <button id="place" class="btn" type="button">Place offer</button>
+        <button id="withdraw" class="btn ghost" type="button" hidden>Withdraw</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="boardH">
+    <h2 id="boardH">Gate board<em>real Delta schedule, simulated passengers</em></h2>
+
+    <style>
+    .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px;perspective:600px}
+    @media (max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .tile{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+    .tile span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+    .tile b{display:block;font-family:var(--mono);font-size:22px;color:var(--amber);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tile b.sm{font-size:15px;line-height:33px}
+    .tile b.ok{color:var(--ok)}.tile b.bad{color:var(--bad)}.tile b.dim{color:var(--dim)}
+    .flip{animation:flip .4s ease-out}
+    @keyframes flip{0%{transform:rotateX(90deg);opacity:.2}100%{transform:none;opacity:1}}
+    </style>
+    <div class="tiles">
+      <div class="tile"><span>Seats to clear</span><b id="tK">–</b></div>
+      <div class="tile"><span>Volunteers</span><b id="tV">–</b></div>
+      <div class="tile"><span>Gate closes</span><b id="tT" class="sm">–</b></div>
+      <div class="tile"><span>Your offer</span><b id="tS" class="sm dim">NO OFFER</b></div>
+    </div>
+
+    <style>
+    .tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:13px;margin-bottom:16px}
+    .tbl caption{text-align:left;font-family:var(--body);font-size:12px;color:var(--dim);padding-bottom:6px}
+    .tbl th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:400;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+    .tbl td{padding:6px;border-bottom:1px solid #0d3a6b;vertical-align:top}
+    .tbl td small{display:block;color:var(--dim);font-size:11px}
+    .tbl .r{text-align:right}
+    .tbl tr.you td{color:var(--ok);background:#0f2a22}
+    .tbl tr.you td small{color:#7fb596}
+    .tbl tr.sel td{color:var(--amber);background:#3a1530}
+    .tag{font-size:10px;border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:6px;color:var(--dim)}
+    .wrap{overflow-x:auto}
+    </style>
+    <div class="wrap">
+      <table class="tbl">
+        <caption id="ratesCap">Cash per person you'd be paid today, by flexibility</caption>
+        <thead><tr><th>Flexibility</th><th>Arrive up to</th><th class="r">Going rate</th></tr></thead>
+        <tbody id="rates"></tbody>
+      </table>
+    </div>
+    <div class="wrap">
+      <table class="tbl">
+        <caption id="routesCap">Delta rebooking routes (sample seat counts)</caption>
+        <thead><tr><th>Route</th><th>Leaves SEA</th><th id="thLands">Lands</th><th class="r">Late</th><th class="r">Open</th><th class="r">Held</th></tr></thead>
+        <tbody id="flights"></tbody>
+      </table>
+    </div>
+    <p id="scNote" style="color:var(--dim);font-size:12px;margin:6px 0 12px"></p>
+
+    <style>
+    .pass{border:1px dashed var(--ok);border-radius:8px;padding:12px 14px;margin-bottom:14px;background:#0f1d15}
+    .pass h3{font-family:var(--display);font-size:20px;letter-spacing:.05em;color:var(--ok);text-transform:uppercase}
+    .pass p{margin:4px 0 0;font-size:13px}
+    .pass .big{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--ok)}
+    </style>
+    <div id="pass" class="pass" hidden></div>
+    <div class="ctl">
+      <button id="tick" class="btn" type="button">Next update (5 min)</button>
+      <button id="reset" class="btn ghost" type="button">Restart this flight</button>
+      <button id="nextFlight" class="btn" type="button">Next demo flight →</button>
+    </div>
+  </section>
+</main>
+
+<style>
+.foot{max-width:1180px;margin:0 auto;padding:8px 16px 32px;color:var(--dim);font-size:12.5px;display:grid;gap:6px}
+.foot b{color:var(--text);font-weight:700}
+</style>
+<footer class="foot">
+  <p><b>Offers from Delta.</b> Delta opens with an offer below the going rate and may raise it as the gate gets closer. Accepting fixes your price and your route right away. If your own price isn't reached, Delta can counter below your ask: take it, or keep waiting and risk the rate not getting there. Vouchers and miles cost Delta less than cash, so they show up often in its offers.</p>
+  <p><b>How you're paid.</b> Everyone selected gets the clearing price per person: the highest cash ask at which you would still have been chosen. Your own ask only decides whether you're in, so asking your true price is always the best move.</p>
+  <p><b>Groups.</b> A party moves as one: either everyone is bumped or no one is. By default the whole party needs seats together on one route, so a big party has fewer routes to choose from. Allowing a split lets the matching place them on different routes, which opens more options and usually raises the going rate.</p>
+  <p><b>Extras have a price too.</b> A Delta Sky Club visit is priced at about $50 per person, the retail guest-pass rate at SEA. Airport hotels near Sea-Tac run roughly $105 (Country Inn &amp; Suites), $130 (Courtyard) and $150 (DoubleTree) a night, all with airport shuttles, and the demo books one room per two travellers. The matching counts these costs, so asking for them lowers the cash price that can win. Delta's standard hotel voucher, valued at $130, already comes with any wait of 8 hours or more.</p>
+  <p><b>What's real.</b> Each demo flight uses real Delta nonstop flight numbers and times out of Seattle from public schedule listings dated 2025 to 2026; times shift by season, so confirm against Delta before relying on them. The routes labelled "DL via MSP" and "DL via DTW" are connections with typical times, not specific flights. Lounge and hotel prices are typical published rates, not live quotes. Which flight is oversold, the open seat counts, every other passenger and Delta's offers are simulated.</p>
+  <p><b>This prototype.</b> Protected passengers are handled in the Python engine, which doesn't have the lounge, hotel or Delta data yet. The agent reads plain sentences with simple rules, not a language model.</p>
+</footer>
+<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made.</p>
+
+
+<script>
+(function(){
+'use strict';
+var CAP=1500,HOTEL_STD=130,HOTEL_H=8,MEAL=25,MEAL_H=3,LOUNGE=50,MAXP=6;
+var VOUCHER_VAL=0.85,VOUCHER_COST=0.6,MILE_VAL=0.009,MILE_COST=0.004;
+var FORMF={cash:1,voucher:VOUCHER_COST/VOUCHER_VAL,miles:MILE_COST/MILE_VAL};
+var UPGC={none:0,comfort:35,first:110},UPGN={comfort:'a Comfort+ upgrade',first:'a First Class upgrade'};
+function payAmt(v,form){return form==='voucher'?'a '+money(Math.round(v/VOUCHER_VAL/5)*5)+' Delta travel voucher':form==='miles'?(Math.round(v/MILE_VAL/100)*100).toLocaleString('en-US')+' SkyMiles':money(v)+' cash'}
+var TIER={1:3,2:6,3:12,4:24,5:48};
+var HOTELS={
+  country:{name:'Country Inn & Suites Seattle-Tacoma Airport',short:'Country Inn & Suites',rate:105},
+  courtyard:{name:'Courtyard by Marriott Seattle SeaTac Airport',short:'Courtyard SeaTac',rate:130},
+  doubletree:{name:'DoubleTree by Hilton Seattle Airport',short:'DoubleTree Seattle Airport',rate:150}
+};
+var HOTEL_KEYS=['country','courtyard','doubletree'];
+var $=function(id){return document.getElementById(id)};
+var money=function(n){return '$'+Math.round(n).toLocaleString('en-US')};
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+
+/* ---------- seeded randomness so the demo is repeatable ---------- */
+var rand;
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(){var u=0,v=0;while(!u)u=rand();while(!v)v=rand();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+var vid=0;
+function newVol(){
+  var r=rand()*100,flex=r<10?1:r<30?2:r<60?3:r<85?4:5;
+  var ask=Math.max(40,Math.round(Math.exp(5.9+0.5*gauss())*(1.25-0.1*flex)*S.D.fare));
+  var lounge=rand()<0.25,hotel=rand()<0.15?HOTELS[HOTEL_KEYS[Math.floor(rand()*3)]].rate:0;
+  var z=rand()*100,size=z<75?1:z<90?2:z<96?3:4;
+  var v={id:'V'+(vid++),ask:ask,maxDelay:TIER[flex],protected:rand()<0.03,lounge:lounge,hotel:hotel,size:size,split:size>1&&rand()<0.2};
+  var fr=rand(),ur=rand();
+  v.payf=FORMF[fr<0.15?'voucher':fr<0.23?'miles':'cash'];v.upgc=UPGC[ur<0.08?'first':ur<0.2?'comfort':'none'];
+  return v;
+}
+
+/* ---------- auction engine (JS port of airfly/auction.py, plus extras and parties) ---------- */
+function rebookCost(f){return f.seatCost+(f.depLate>=HOTEL_H?HOTEL_STD:0)+(f.depLate>=MEAL_H?MEAL:0)}
+function feasible(p,f){return !p.protected&&p.ask<=CAP&&f.arrLate<=p.maxDelay}
+/* All the ways a party can be placed: a vector of seats used on each route.
+   Together: the whole party on one route. Split: any mix across routes. */
+function optionsFor(p,flights){
+  var m=flights.length,sz=p.size||1,opts=[],ok=flights.map(function(f){return f.seats>0&&feasible(p,f)}),j;
+  if(!p.split||sz===1){
+    for(j=0;j<m;j++)if(ok[j]&&sz<=flights[j].seats){var v=new Array(m).fill(0);v[j]=sz;opts.push(v)}
+  }else{
+    (function rec(j,left,vec){
+      if(j===m){if(left===0)opts.push(vec.slice());return}
+      var mx=ok[j]?Math.min(left,flights[j].seats):0;
+      for(var n=0;n<=mx;n++){vec[j]=n;rec(j+1,left-n,vec)}
+      vec[j]=0;
+    })(0,sz,new Array(m).fill(0));
+  }
+  return opts;
+}
+/* airline cost of one placement: cash + rebooking + extras. Hotel rooms: one per two travellers.
+   Delta already pays a standard hotel on long waits, so only the difference over that counts there. */
+function optCost(p,vec,flights){
+  var c=0;
+  for(var j=0;j<vec.length;j++){
+    var n=vec[j];if(!n)continue;var f=flights[j];
+    c+=n*(p.ask*(p.payf||1)+rebookCost(f)+(p.lounge?LOUNGE:0)+(p.upgc||0));
+    if(p.hotel)c+=Math.ceil(n/2)*(f.depLate>=HOTEL_H?Math.max(0,p.hotel-HOTEL_STD):p.hotel);
+  }
+  return c;
+}
+/* Exact dynamic programme over seats used per route. Picks the cheapest set of parties that frees
+   at least k seats; if that is impossible, frees as many as it can. */
+function solve(pool,flights,k){
+  var assign=new Map();
+  if(k<=0||!pool.length)return {assign:assign,freed:0};
+  var m=flights.length,stride=[],dims=[],SZ=1,j,s;
+  for(j=0;j<m;j++){dims[j]=flights[j].seats+1;stride[j]=SZ;SZ*=dims[j]}
+  var digit=new Int8Array(SZ*m),tot=new Int16Array(SZ);
+  for(s=0;s<SZ;s++){var t=0;for(j=0;j<m;j++){var d=Math.floor(s/stride[j])%dims[j];digit[s*m+j]=d;t+=d}tot[s]=t}
+  var n=pool.length,dp=new Float64Array(SZ).fill(Infinity),choice=new Int16Array(n*SZ),optsAll=[];
+  dp[0]=0;
+  for(var i=0;i<n;i++){
+    var opts=optionsFor(pool[i],flights).map(function(v){
+      var delta=0;for(var q=0;q<m;q++)delta+=v[q]*stride[q];
+      return {vec:v,delta:delta,cost:optCost(pool[i],v,flights)};
+    });
+    optsAll.push(opts);
+    var ndp=Float64Array.from(dp);
+    for(s=0;s<SZ;s++){
+      if(dp[s]===Infinity)continue;
+      for(var o=0;o<opts.length;o++){
+        var op=opts[o],fits=true;
+        for(j=0;j<m;j++)if(digit[s*m+j]+op.vec[j]>flights[j].seats){fits=false;break}
+        if(!fits)continue;
+        var s2=s+op.delta,c=dp[s]+op.cost;
+        if(c<ndp[s2]-1e-9){ndp[s2]=c;choice[i*SZ+s2]=o+1}
+      }
+    }
+    dp=ndp;
+  }
+  var best=-1,bt=-1;
+  for(s=0;s<SZ;s++){
+    if(dp[s]===Infinity||tot[s]<k)continue;
+    if(best<0||dp[s]<dp[best])best=s;
+  }
+  if(best<0){
+    for(s=1;s<SZ;s++){
+      if(dp[s]===Infinity)continue;
+      if(best<0||tot[s]>bt||(tot[s]===bt&&dp[s]<dp[best])){best=s;bt=tot[s]}
+    }
+  }
+  if(best<0)return {assign:assign,freed:0};
+  var cur=best;
+  for(i=n-1;i>=0;i--){
+    var c2=choice[i*SZ+cur];
+    if(c2>0){var op2=optsAll[i][c2-1];assign.set(pool[i].id,op2.vec);cur-=op2.delta}
+  }
+  return {assign:assign,freed:tot[best]};
+}
+function wins(pool,flights,k,id,ask){
+  var c=pool.map(function(p){return p.id===id?Object.assign({},p,{ask:ask}):p});
+  return solve(c,flights,k).assign.has(id);
+}
+/* critical value: the highest cash ask (per person) at which this party still gets chosen */
+function critical(pool,flights,k,id){
+  if(wins(pool,flights,k,id,CAP))return CAP;
+  var p=pool.find(function(x){return x.id===id}),lo=p.ask,hi=CAP;
+  for(var it=0;it<11;it++){var mid=(lo+hi)/2;if(wins(pool,flights,k,id,mid))lo=mid;else hi=mid}
+  return lo;
+}
+function hotelRate(key){return key?HOTELS[key].rate:0}
+function asPassenger(id,o,ask){
+  return {id:id,ask:ask,maxDelay:TIER[o.tier],protected:false,lounge:!!o.lounge,hotel:hotelRate(o.hotel),payf:FORMF[o.form||'cash'],upgc:UPGC[o.upg||'none'],size:o.party||1,split:!!o.split&&(o.party||1)>1};
+}
+/* going rate for a setup: the most cash per person that still gets the party chosen */
+function ghostRate(S,o){
+  if(S.k<=0)return null;
+  var pool=S.vols.concat([asPassenger('G',o,0)]);
+  if(!wins(pool,S.flights,S.k,'G',0))return null;
+  return Math.floor(critical(pool,S.flights,S.k,'G'));
+}
+function withTier(o,tier){return Object.assign({},o,{tier:tier})}
+
+/* ---------- state ---------- */
+var S,queue=Promise.resolve(),ticks=0;
+/* ---------- demo flights ----------
+   Nonstop flight numbers and times come from public Delta schedule listings for SEA (2025-26); times shift by season.
+   Connections through MSP and DTW use typical times, not specific flight numbers. Each stop is [flight, SEA departs, arrives (local), arrival day offset]. */
+var SCEN_DEST={
+  ATL:{city:'Atlanta',tz:3,fare:1.0,note:'Nonstop flight numbers and times come from public Delta schedule listings. The Minneapolis and Detroit connections use typical times, not specific flight numbers.',
+    stops:[['DL 569','06:00','13:41'],['DL 562','07:25','15:14'],['DL 554','11:42','19:29'],['DL 542','14:05','21:47'],['DL 560','15:55','23:39'],['DL 567','21:55','05:34',1],['DL 652','23:10','06:50',1]],
+    conns:[['DL 1629 + DL 912','via Salt Lake City, 1 stop','16:55','05:13',1],['DL via MSP','via Minneapolis, 1 stop (typical times)','17:35','06:55',1],['DL via DTW','via Detroit, red-eye, 1 stop (typical times)','22:30','08:40',1]]},
+  SLC:{city:'Salt Lake City',tz:1,fare:0.7,note:'All flight numbers and times come from public Delta schedule listings for SEA to Salt Lake City.',
+    stops:[['DL 1128','05:30','08:34'],['DL 1016','09:33','12:46'],['DL 1265','11:30','14:40'],['DL 1120','13:30','16:35'],['DL 1165','17:00','20:03'],['DL 1239','19:54','22:59']],conns:[]},
+  LAX:{city:'Los Angeles',tz:0,fare:0.6,note:'All flight numbers and times come from public Delta schedule listings for SEA to Los Angeles.',
+    stops:[['DL 1628','07:15','10:09'],['DL 2769','10:35','13:23'],['DL 2914','12:31','15:13'],['DL 2830','15:21','17:59'],['DL 2861','17:37','20:20'],['DL 2854','19:55','22:47'],['DL 2512','21:20','23:59']],conns:[]}
+};
+var SCENARIOS=[
+  {dest:'ATL',fn:'DL 560',dep:'15:55',arr:'23:39',ac:'Airbus A321neo',seat:'14C',k:6},
+  {dest:'SLC',fn:'DL 1165',dep:'17:00',arr:'20:03',ac:'Boeing 737-900',seat:'12D',k:4},
+  {dest:'LAX',fn:'DL 2861',dep:'17:37',arr:'20:20',ac:'Boeing 737-900',seat:'9F',k:4},
+  {dest:'ATL',fn:'DL 542',dep:'14:05',arr:'21:47',ac:'Boeing 737-900',seat:'22A',k:5},
+  {dest:'SLC',fn:'DL 1016',dep:'09:33',arr:'12:46',ac:'Boeing 737-800',seat:'18B',k:3},
+  {dest:'LAX',fn:'DL 2914',dep:'12:31',arr:'15:13',ac:'Airbus A321neo',seat:'15A',k:5}
+];
+function tmins(t){var a=t.split(':');return (+a[0])*60+(+a[1])}
+/* Later flights only: same-day departures after the oversold one, plus the same schedule the next day. */
+function buildScenario(idx,rnd){
+  var sc=SCENARIOS[idx%SCENARIOS.length],D=SCEN_DEST[sc.dest],depO=tmins(sc.dep),arrO=tmins(sc.arr)-D.tz*60,cand=[];
+  function add(id,note,dep,d,arr,ad,cost){
+    var depS=tmins(dep)+1440*d,arrS=tmins(arr)+1440*ad-D.tz*60,dl=(depS-depO)/60;
+    if(dl<=0.01)return;
+    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:cost});
+  }
+  D.stops.forEach(function(s){
+    [0,1].forEach(function(d){
+      var late=(tmins(s[1])+1440*d-depO)/60;
+      add(s[0],d===0?(tmins(s[1])>=1260?'nonstop, overnight':'nonstop, later today'):(late<20?'nonstop, next morning':'nonstop, next day'),s[1],d,s[2],(s[3]||0)+d,20);
+    });
+  });
+  D.conns.forEach(function(c){add(c[0],c[1],c[2],0,c[3],c[4],40)});
+  cand.sort(function(a,b){return a.depLate-b.depLate});
+  cand=cand.slice(0,8);
+  cand.forEach(function(f){f.seats=1+Math.floor(rnd()*3)});
+  function prod(){return cand.reduce(function(a,f){return a*(f.seats+1)},1)}
+  while(prod()>9000){var m=cand.reduce(function(b,f){return f.seats>b.seats?f:b},cand[0]);m.seats--}
+  var tot=cand.reduce(function(a,f){return a+f.seats},0);
+  for(var i=0;tot<sc.k+2&&i<cand.length;i++){if(cand[i].seats<3){cand[i].seats++;tot++}}
+  return {sc:sc,D:D,flights:cand,k:sc.k};
+}
+
+var round=0;
+function round5(x){return Math.round(x/5)*5}
+function init(){
+  rand=mulberry(482+round*977);vid=0;ticks=0;
+  var scn=buildScenario(round,rand);
+  S={k:scn.k,minutes:45,user:null,prev:null,vols:[],flights:scn.flights,sc:scn.sc,D:scn.D,offer:null,deal:null,cool:0};
+  for(var i=0;i<16;i++)S.vols.push(newVol());
+}
+function hhmm(mins){var m=((mins%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+function hoursText(h){return (h%1?h.toFixed(1):h)+' hour'+(h===1?'':'s')}
+function tierFromHours(h){return h>=48?5:h>=24?4:h>=12?3:h>=6?2:1}
+function lateText(f){return f.arrLate.toFixed(1)+' h'}
+function people(n){return n===1?'1 traveller':n+' travellers'}
+function totalVolunteers(){return S.vols.reduce(function(a,v){return a+v.size},0)+(S.user?S.user.party:0)}
+
+function readControls(){
+  var party=+$('party').value;
+  return {tier:+$('flex').value,lounge:$('lounge').checked,hotel:$('hotel').checked?$('hotelPick').value:null,
+          party:party,split:party>1&&$('split').checked,price:parseFloat($('price').value),form:$('form').value,upg:$('upg').value};
+}
+function syncPartyUi(){
+  var party=+$('party').value;
+  $('split').disabled=party<2||S.minutes<=0||!!S.deal;
+  if(party<2)$('split').checked=false;
+  $('split').parentNode.className='chkrow'+(party<2?' off':'');
+  $('roomNote').textContent=Math.ceil(party/2)+(Math.ceil(party/2)===1?' room':' rooms');
+}
+function setControls(u){
+  if(u.floor!=null)$('price').value=Math.round(u.floor);
+  $('flex').value=String(u.tier);$('lounge').checked=!!u.lounge;
+  $('hotel').checked=!!u.hotel;if(u.hotel)$('hotelPick').value=u.hotel;
+  $('hotelPick').disabled=!u.hotel;
+  $('party').value=String(u.party||1);$('split').checked=!!u.split;$('form').value=u.form||'cash';$('upg').value=u.upg||'none';
+  syncPartyUi();
+}
+function setOffer(o){
+  var party=o.party||1;
+  S.user={floor:o.floor,tier:o.tier,maxDelay:TIER[o.tier],lounge:!!o.lounge,hotel:o.hotel||null,party:party,split:party>1&&!!o.split,form:o.form||'cash',upg:o.upg||'none'};
+  setControls(S.user);
+}
+/* where a winning party ends up: [{f, n}] */
+function partsOf(vec){var a=[];vec.forEach(function(n,j){if(n)a.push({f:S.flights[j],n:n})});return a}
+function standing(){
+  var u=S.user;if(!u)return null;
+  if(S.deal)return {pool:S.vols,r:solve(S.vols,S.flights,S.k),won:true,parts:partsOf(S.deal.vec),payout:S.deal.value};
+  var pool=S.vols.concat([asPassenger('YOU',u,u.floor)]);
+  var r=solve(pool,S.flights,S.k),won=r.assign.has('YOU');
+  return {pool:pool,r:r,won:won,
+    parts:won?partsOf(r.assign.get('YOU')):[],
+    payout:won?Math.max(u.floor,Math.round(critical(pool,S.flights,S.k,'YOU'))):null};
+}
+function statusOf(st){
+  if(!S.user)return 'NO OFFER';
+  if(S.deal)return S.minutes<=0?'CONFIRMED':'DEAL LOCKED';
+  if(S.minutes<=0)return st.won?'CONFIRMED':'NOT SELECTED';
+  if(S.k<=0)return 'NOT NEEDED';
+  return st.won?'SELECTED':'WATCHING';
+}
+/* ---------- Delta's own offers ---------- */
+function defaultSetup(){return {tier:3,lounge:false,hotel:null,party:1,split:false,form:'cash',upg:'none'}}
+function placementFor(o,value){
+  var xp=asPassenger('YOU',o,value),best=null,bc=0;
+  optionsFor(xp,S.flights).forEach(function(v){var c=optCost(xp,v,S.flights);if(best===null||c<bc){best=v;bc=c}});
+  return best;
+}
+function offerSentence(O){
+  var parts=partsOf(O.vec),late=Math.max.apply(null,parts.map(function(x){return x.f.arrLate})),ex=extrasList(O);
+  return 'Delta offers '+payAmt(O.value,O.form)+(O.party>1?' each':'')+(ex.length?', plus '+ex.join(' and ')+',':'')+' to move '+(O.party>1?'your party of '+O.party:'you')+' to '+parts.map(function(x){return (O.party>1?x.n+' on ':'')+x.f.id+' (leaves '+x.f.dep+')'}).join(' + ')+', landing '+late.toFixed(1)+' hours later than planned.';
+}
+function makeOpening(){
+  var o=defaultSetup(),r=rand();
+  o.form=r<0.6?'cash':r<0.85?'voucher':'miles';
+  if(rand()<0.3)o.lounge=true;
+  if(rand()<0.2)o.upg='comfort';
+  for(var t=3;t<=5;t++){
+    o.tier=t;var G=ghostRate(S,o);
+    if(G!=null){
+      var v=Math.max(50,round5(G*(0.5+0.4*rand()))),vec=placementFor(o,v);
+      if(vec)return Object.assign({kind:'opening',value:v,vec:vec},o);
+    }
+  }
+  return null;
+}
+function makeCounter(u,G){
+  var v=Math.max(30,round5(G*(0.85+0.15*rand())));
+  if(v>=u.floor)v=Math.max(30,round5(u.floor-5));
+  var setup={tier:u.tier,lounge:u.lounge,hotel:u.hotel,party:u.party,split:u.split,form:u.form||'cash',upg:u.upg||'none'},vec=placementFor(setup,v);
+  return vec?Object.assign({kind:'counter',value:v,vec:vec},setup):null;
+}
+/* Between updates Delta may raise what's on the table, or come back with a counter after you decline. */
+function airlineMoves(st){
+  if(S.deal||S.minutes<=0)return null;
+  var O=S.offer,u=S.user,G;
+  if(O&&O.kind==='counter'){
+    if(st&&st.won){S.offer=null;return null}
+    G=ghostRate(S,u);
+    if(G==null){S.offer=null;return "Delta withdrew its counter-offer because no route fits your setup right now."}
+    var cap=Math.min(u.floor-5,round5(G*1.05));
+    if(O.value<cap&&rand()<0.55){O.value=Math.min(cap,O.value+Math.max(5,round5(G*(0.03+0.05*rand()))));O.vec=placementFor(O,O.value)||O.vec;return "Delta raised its counter-offer. "+offerSentence(O)}
+  }else if(O&&O.kind==='opening'){
+    G=ghostRate(S,O);
+    if(G==null){S.offer=null;return "Delta pulled its opening offer because no route fits it any more."}
+    if(O.value<G&&rand()<0.35){O.value=Math.min(round5(G),O.value+Math.max(5,round5(G*0.06)));O.vec=placementFor(O,O.value)||O.vec;return "Delta raised its offer. "+offerSentence(O)}
+  }else if(!O&&u&&ticks>=S.cool&&!(st&&st.won)){
+    G=ghostRate(S,u);
+    if(G!=null&&rand()<0.5){var cn=makeCounter(u,G);if(cn){S.offer=cn;return "Delta came back with a counter-offer. "+offerSentence(cn)}}
+  }
+  return null;
+}
+async function acceptOffer(){
+  var O=S.offer;if(!O||S.deal||S.minutes<=0)return;
+  var vec=placementFor(O,O.value);
+  if(!vec){S.offer=null;render();await say("Sorry, that route filled up while you were deciding, so Delta pulled the offer.");return}
+  S.flights.forEach(function(f,j){f.seats-=vec[j]});
+  S.k=Math.max(0,S.k-O.party);
+  S.deal={vec:vec,value:O.value};
+  S.user={floor:O.value,tier:O.tier,maxDelay:TIER[O.tier],lounge:!!O.lounge,hotel:O.hotel||null,party:O.party,split:!!O.split,form:O.form,upg:O.upg};
+  S.offer=null;setControls(S.user);
+  var st=standing();S.prev=statusOf(st);render();
+  await say("Deal locked in. "+(O.party>1?"Your party of "+O.party+" is moved to ":"You're moved to ")+partsText(st)+", "+lateOf(st).toFixed(1)+" hours later than planned. You get "+payLine(st)+(extrasList(O).length?", plus "+extrasList(O).join(' and '):"")+". The price is fixed, so it won't change if the going rate moves. Say \"next demo flight\" to try another flight.");
+  setChips(["Next demo flight"]);
+}
+async function declineOffer(){
+  var O=S.offer;if(!O)return;
+  S.offer=null;S.cool=ticks+2;render();
+  if(O.kind==='opening')await say("Okay, Delta's opening offer is off the table. Tell me what it would take, a price per person, how flexible you are, and any extras, and I'll negotiate for you.");
+  else await say("Okay, I'll keep your offer in at "+money(S.user.floor)+" and keep watching. Delta may come back with a better counter-offer.");
+  setChips(S.user?["Withdraw my offer"]:["$400, flexibility 3","What's the going rate?"]);
+}
+function loadNext(){round++;start()}
+function extrasList(u){var a=[];if(u.lounge)a.push('Delta Sky Club access');if(u.upg&&u.upg!=='none')a.push(UPGN[u.upg]);if(u.hotel)a.push('a room at '+HOTELS[u.hotel].short);return a}
+function partsText(st){
+  return st.parts.map(function(x){
+    return (S.user.party>1?(x.n+' on '):'')+x.f.id+' ('+x.f.note+'), leaving SEA at '+x.f.dep+' and landing in '+S.D.city+' at '+x.f.arr;
+  }).join('; ');
+}
+function partsShort(st){return st.parts.map(function(x){return (S.user.party>1?x.n+' on ':'')+x.f.id+' ('+x.f.dep+')'}).join(' + ')}
+function lateOf(st){return Math.max.apply(null,st.parts.map(function(x){return x.f.arrLate}))}
+function payLine(st){
+  var u=S.user;
+  var f=u.form||'cash';
+  return u.party>1?payAmt(st.payout,f)+' per person ('+payAmt(st.payout*u.party,f)+' for your party of '+u.party+')':payAmt(st.payout,f);
+}
+function setupText(u){
+  var a=['flexibility '+u.tier+' (up to '+u.maxDelay+' h late)'];
+  if(u.party>1)a.push('party of '+u.party+(u.split?', OK to split':', staying together'));
+  if(extrasList(u).length)a.push('with '+extrasList(u).join(' and '));
+  if(u.form&&u.form!=='cash')a.push('paid as '+(u.form==='voucher'?'a travel voucher':'SkyMiles'));
+  return a.join(', ');
+}
+
+/* ---------- rendering ---------- */
+function setTile(el,val,cls){
+  val=String(val);
+  if(el.textContent!==val){el.textContent=val;el.classList.remove('flip');void el.offsetWidth;el.classList.add('flip')}
+  if(cls!==undefined)el.className=el.className.replace(/\b(ok|bad|dim)\b/g,'').trim()+(cls?' '+cls:'');
+}
+function renderOffer(){
+  var c=readControls(),ex=(c.lounge?LOUNGE*c.party:0)+(c.upg&&c.upg!=='none'?UPGC[c.upg]*c.party:0)+(c.hotel?Math.ceil(c.party/2)*hotelRate(c.hotel):0),h=$('hint');
+  var g=ghostRate(S,c),txt;
+  var who=c.party>1?'your party of '+c.party+(c.split?' (split allowed)':' together'):'';
+  if(S.minutes<=0)txt='The gate is closed.';
+  else if(S.k<=0)txt="The flight isn't oversold right now.";
+  else if(g==null)txt='No Delta route fits'+(who?' '+who:'')+' at flexibility '+c.tier+' right now. '+(c.party>1&&!c.split?'Allowing a split or a higher flexibility opens more routes.':'A higher flexibility opens more routes.');
+  else txt='At flexibility '+c.tier+(c.party>1?' for '+who:'')+((c.lounge||c.hotel||c.upg!=='none')?' with your extras':'')+', the going rate is '+money(g)+(c.form==='cash'?' cash':' in value')+(c.party>1?' per person ('+money(g*c.party)+' total)':'')+'. Ask at or under that to be selected.';
+  if(g!=null&&c.form!=='cash'&&S.minutes>0)txt+=' Paid as '+payAmt(g,c.form)+(c.party>1?' each':'')+'. Vouchers and miles cost Delta less than cash, so you can ask for more value this way.';
+  if(ex>0&&S.minutes>0)txt+=' Extras cost Delta up to '+money(ex)+' in all, so they lower the cash price that wins.';
+  h.textContent=txt;
+  $('place').textContent=S.user?'Update offer':'Place offer';
+  $('withdraw').hidden=!S.user||!!S.deal;
+  $('place').disabled=S.minutes<=0||!!S.deal;
+  ['flex','lounge','hotel','price','party','form','upg'].forEach(function(id){$(id).disabled=S.minutes<=0||!!S.deal});
+  $('hotelPick').disabled=S.minutes<=0||!!S.deal||!$('hotel').checked;
+}
+function renderAirOffer(){
+  var O=S.offer,box=$('airOffer');
+  if(!O||S.deal||S.minutes<=0){box.hidden=true;return}
+  box.hidden=false;
+  $('aoKind').textContent=O.kind==='opening'?'opening offer':'counter-offer';
+  $('aoText').textContent=offerSentence(O);
+  $('aoLater').textContent=O.kind==='opening'?"I'll name my own price":'Keep waiting';
+}
+function renderHeader(){
+  var sc=S.sc;
+  $('hFn').textContent=sc.fn;$('hRoute').textContent='SEA → '+sc.dest;$('hDep').textContent=sc.dep;$('hArr').textContent=sc.arr;$('hAc').textContent=sc.ac;$('hSeat').textContent=sc.seat;
+  $('routesCap').textContent='Delta rebooking routes to '+S.D.city+' (sample seat counts)';$('thLands').textContent='Lands '+sc.dest;$('scNote').textContent=S.D.note;
+  document.title='AirFly · '+sc.fn+' to '+S.D.city;
+}
+function render(){
+  var st=standing(),r=st?st.r:solve(S.vols,S.flights,S.k);
+  setTile($('tK'),S.k);
+  setTile($('tV'),totalVolunteers());
+  setTile($('tT'),S.minutes>0?S.minutes+' MIN':'CLOSED');
+  var s=statusOf(st);
+  var cls=(s==='SELECTED'||s==='CONFIRMED'||s==='DEAL LOCKED')?'ok':s==='NOT SELECTED'?'bad':(s==='NO OFFER'||s==='NOT NEEDED')?'dim':'';
+  $('tS').className='sm';setTile($('tS'),s,cls);
+
+  var used=S.flights.map(function(){return 0}),mine=S.flights.map(function(){return 0});
+  r.assign.forEach(function(vec,id){vec.forEach(function(n,j){used[j]+=n;if(id==='YOU')mine[j]=n})});
+  if(S.deal)S.deal.vec.forEach(function(n,j){mine[j]=n});
+  $('flights').innerHTML='';
+  S.flights.forEach(function(f,j){
+    var tr=document.createElement('tr');if(mine[j])tr.className='you';
+    var c1=document.createElement('td');c1.textContent=f.id;
+    if(mine[j]){var y=document.createElement('span');y.className='tag';y.textContent=S.user.party>1?'YOU ×'+mine[j]:'YOU';c1.appendChild(y)}
+    var sm=document.createElement('small');sm.textContent=f.note;c1.appendChild(sm);
+    var c2=document.createElement('td');c2.textContent=f.dep;
+    var c3=document.createElement('td');c3.textContent=f.arr;
+    var c4=document.createElement('td');c4.className='r';c4.textContent=lateText(f);
+    var c5=document.createElement('td');c5.className='r';c5.textContent=f.seats;
+    var c6=document.createElement('td');c6.className='r';c6.textContent=used[j];
+    [c1,c2,c3,c4,c5,c6].forEach(function(c){tr.appendChild(c)});$('flights').appendChild(tr);
+  });
+
+  var ctl=readControls();
+  $('ratesCap').textContent='Cash per person you\'d be paid today, by flexibility'+(ctl.party>1?' (party of '+ctl.party+(ctl.split?', split OK':', together')+')':'')+(ctl.lounge||ctl.hotel?' with your extras':'');
+  $('rates').innerHTML='';
+  [1,2,3,4,5].forEach(function(t){
+    var rate=ghostRate(S,withTier(ctl,t));
+    var tr=document.createElement('tr');if(t===ctl.tier)tr.className='sel';
+    [String(t),TIER[t]+' h late',rate==null?(S.k<=0?'not needed':'no route fits'):money(rate)].forEach(function(v,i){
+      var td=document.createElement('td');td.textContent=v;if(i===2)td.className='r';tr.appendChild(td)});
+    $('rates').appendChild(tr);
+  });
+
+  var p=$('pass');
+  if(st&&st.won&&(S.k>0||S.deal)){
+    var u=S.user,lines=[],longWait=st.parts.some(function(x){return x.f.depLate>=HOTEL_H}),meal=st.parts.some(function(x){return x.f.depLate>=MEAL_H});
+    if(u.upg&&u.upg!=='none')lines.push((u.upg==='first'?'First Class':'Comfort+')+' upgrade on your new flight'+(u.party>1?' (all '+u.party+')':''));
+    if(u.lounge)lines.push('Delta Sky Club access, Concourse A'+(u.party>1?' (all '+u.party+')':''));
+    if(u.hotel){var rooms=Math.ceil(u.party/2);lines.push((rooms>1?rooms+' rooms':'Room')+' at '+HOTELS[u.hotel].name+' (airport shuttle)')}
+    else if(longWait)lines.push('Hotel voucher near SEA (included with this wait)');
+    if(meal)lines.push('Meal voucher'+(u.party>1?'s':''));
+    p.hidden=false;p.innerHTML='';
+    var h=document.createElement('h3');h.textContent=S.minutes<=0?'Rebooking confirmed':S.deal?'Deal locked in':'Provisional rebooking';
+    var big=document.createElement('div');big.className='big';big.textContent=(u.form==='cash'||!u.form?money(st.payout):payAmt(st.payout,u.form))+(u.party>1?' each · '+payAmt(st.payout*u.party,u.form||'cash')+' total':(u.form==='cash'||!u.form?' cash':''));
+    p.appendChild(h);p.appendChild(big);
+    st.parts.forEach(function(x){
+      var l=document.createElement('p');
+      l.textContent=(u.party>1?x.n+(x.n===1?' traveller on ':' travellers on '):'')+x.f.id+' · leaves SEA '+x.f.dep+' · lands '+S.sc.dest+' '+x.f.arr;
+      p.appendChild(l);
+    });
+    var l2=document.createElement('p');l2.textContent=lines.length?lines.join(' · '):'No vouchers needed for this wait.';
+    var l3=document.createElement('p');l3.style.color='var(--dim)';l3.textContent=S.minutes<=0?'Final. Take your boarding passes from the Delta desk.':S.deal?'Fixed price. Collect your boarding pass at the Delta desk.':'Can change until the gate closes.';
+    p.appendChild(l2);p.appendChild(l3);
+  }else p.hidden=true;
+  $('tick').disabled=S.minutes<=0;
+  renderAirOffer();
+  renderOffer();
+}
+
+/* ---------- chat ---------- */
+function addMsg(text,who){
+  var d=document.createElement('div');d.className='msg '+who;d.textContent=text;
+  $('log').appendChild(d);$('log').scrollTop=$('log').scrollHeight;return d;
+}
+async function say(text){
+  var d=document.createElement('div');d.className='msg ai';d.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
+  $('log').appendChild(d);$('log').scrollTop=$('log').scrollHeight;
+  await sleep(520);d.textContent=text;$('log').scrollTop=$('log').scrollHeight;
+}
+function setChips(list){
+  var c=$('chips');c.innerHTML='';
+  list.forEach(function(t){
+    var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=t;
+    b.addEventListener('click',function(){send(t)});c.appendChild(b);
+  });
+}
+
+/* ---------- agent: plain-language parsing ---------- */
+var NUMW={one:1,two:2,three:3,four:4,five:5,six:6};
+function num(x){return /^\d$/.test(x)?+x:NUMW[x]}
+function parseParty(t){
+  var m,size=null,re='(\\d|one|two|three|four|five|six)';
+  if((m=t.match(new RegExp('\\b(?:party|family|group|team)\\s+of\\s+'+re+'\\b')))){size=num(m[1])}
+  else if((m=t.match(new RegExp('\\bme\\s+and\\s+(?:my\\s+)?'+re+'\\s+(?:kids|children|friends|colleagues|coworkers|others)\\b')))){size=num(m[1])+1}
+  else if((m=t.match(new RegExp('\\b'+re+'\\s*(?:of us|people|persons|passengers|travell?ers|adults|seats|tickets)\\b')))){size=num(m[1])}
+  else if((m=t.match(new RegExp('\\bwe(?:\'re| are)\\s+'+re+'\\b')))){size=num(m[1])}
+  else if((m=t.match(/\b(couple|my (?:wife|husband|partner|spouse|friend|girlfriend|boyfriend))\b/))){size=2}
+  else if((m=t.match(/\b(solo|just me|alone|only me|by myself)\b/))){size=1}
+  if(m)t=t.replace(m[0],' ');
+  if(size!==null)size=Math.max(1,Math.min(MAXP,size));
+  return {size:size,rest:t};
+}
+function parse(raw){
+  var low=raw.toLowerCase().replace(/,(?=\d{3})/g,''),t=low,o={amounts:[],tier:null,hours:null,lounge:null,hotel:null,party:null,split:null,cmd:null,form:null,upg:null},m;
+  if(/\b(withdraw|cancel|never ?mind|forget it|pull my (bid|offer)|remove my)\b/.test(low))o.cmd='withdraw';
+  /* extras: lounge is true/false/unchanged; hotel is a hotel key, 'default', false, or unchanged */
+  if(/(no|without|skip|don'?t (need|want)|drop)\s+(a\s+|the\s+)?(sky club|lounge)/.test(low))o.lounge=false;
+  else if(/(lounge|sky ?club)/.test(low))o.lounge=true;
+  if(/(no|without|skip|don'?t (need|want)|drop)\s+(a\s+|the\s+)?(hotel|room)/.test(low))o.hotel=false;
+  else if(/doubletree|hilton/.test(low))o.hotel='doubletree';
+  else if(/courtyard|marriott/.test(low))o.hotel='courtyard';
+  else if(/country inn|radisson/.test(low))o.hotel='country';
+  else if(/(hotel|a room|night'?s? stay|stay the night)/.test(low))o.hotel='default';
+  if(/(drop|remove|skip|without|no)\s+(the\s+)?extras/.test(low)){o.lounge=false;o.hotel=false}
+  /* how to be paid, and upgrades */
+  if(/voucher|travel credit|flight credit/.test(low)&&!/(hotel|meal)\s+voucher/.test(low))o.form='voucher';
+  else if(/miles|skymiles/.test(low))o.form='miles';
+  else if(/\b(in cash|cash only|just cash|paid in cash|as cash)\b/.test(low))o.form='cash';
+  if(/(no|without|skip|don'?t (need|want)|drop)\s+(an?\s+|the\s+)?upgrade/.test(low))o.upg='none';
+  else if(/first[ -]class|first cabin|upgrade to first/.test(low))o.upg='first';
+  else if(/comfort|upgrade|legroom/.test(low))o.upg='comfort';
+  if(/(drop|remove|skip|without|no)\s+(the\s+)?extras/.test(low))o.upg='none';
+  /* splitting up */
+  if(/(stay|keep|travel|sit|fly)\s+together|same flight|no split|don'?t split|do not split|not split|can'?t split/.test(low))o.split=false;
+  else if(/(ok|okay|fine|happy|willing)\s+(to\s+)?(split|separate)|split (us|up)|separate flights|different flights|can split/.test(low))o.split=true;
+  /* flexibility */
+  var hm=t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b/g);
+  if(hm){o.hours=Math.max.apply(null,hm.map(function(x){return parseFloat(x)}));o.tier=tierFromHours(o.hours)}
+  t=t.replace(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b/g,' ');
+  var fm=t.match(/flex\w*\s*(?:of|at|is|level|to)?\s*([1-5])\b/);
+  if(fm){o.tier=+fm[1];o.hours=null;t=t.replace(fm[0],' ')}
+  if(o.tier===null){
+    if(/(overnight|tomorrow|next day|next morning)/.test(t))o.tier=4;
+    else if(/(same day|today|tonight)/.test(t))o.tier=3;
+    else if(/(any ?time|whenever|anything|any flight|totally flexible|very flexible|no rush)/.test(t))o.tier=5;
+    else if(/(not flexible|inflexible|rigid|asap|as soon as)/.test(t))o.tier=1;
+    else if(/flexible/.test(t))o.tier=4;
+  }
+  t=t.replace(/\$?\d[\d.]*\s*k?\s*(sky)?miles/g,' ');
+  /* party size, before prices so "3 of us" is not read as money */
+  var pp=parseParty(t);o.party=pp.size;t=pp.rest;
+  /* prices */
+  var amts=[];
+  t=t.replace(/\$\s?(\d+(?:\.\d+)?)\s*k\b/g,function(_,a){amts.push(+a*1000);return ' '});
+  t=t.replace(/\$\s?(\d+(?:\.\d+)?)/g,function(_,a){amts.push(+a);return ' '});
+  t=t.replace(/(\d+(?:\.\d+)?)\s*(?:dollars?|bucks|usd)/g,function(_,a){amts.push(+a);return ' '});
+  if(!amts.length&&(m=t.match(/\b\d{2,4}\b/g)))m.forEach(function(x){amts.push(+x)});
+  o.amounts=amts.filter(function(a){return a>=20});
+  if(!o.cmd&&!/\d/.test(low)){
+    if(/(next|new|another|different)( demo)? flight|next demo/.test(low))o.cmd='next';
+    else if(/\b(accept|take (it|the offer|that|the deal)|i'?ll take (it|that|the offer|delta'?s offer)|sounds good|deal)\b/.test(low))o.cmd='accept';
+    else if(/(keep waiting|no thanks|decline|not interested|reject|pass on (it|that|the offer)|i'?ll wait)/.test(low))o.cmd='decline';
+  }
+  if(!o.cmd&&/(going rate|market rate|how much|what.*(pay|paying|offer|worth)|price check|what should i)/.test(low)&&!o.amounts.length)o.cmd='rates';
+  if(!o.cmd&&/(status|how am i|where do i stand|am i (in|selected)|any update)/.test(low))o.cmd='status';
+  return o;
+}
+function resolveHotel(p,cur){return p.hotel===null?cur.hotel:p.hotel===false?null:p.hotel==='default'?(cur.hotel||'courtyard'):p.hotel}
+function setupOf(p,cur){
+  var party=p.party!==null?p.party:(cur.party||1);
+  var split=p.split!==null?p.split:(p.party!==null&&p.party!==cur.party?false:!!cur.split);
+  return {tier:p.tier!==null?p.tier:cur.tier,lounge:p.lounge!==null?p.lounge:cur.lounge,hotel:resolveHotel(p,cur),party:party,split:party>1&&split,form:p.form!==null?p.form:(cur.form||'cash'),upg:p.upg!==null?p.upg:(cur.upg||'none')};
+}
+
+/* describe where an offer stands and what to do next */
+async function announce(note){
+  var u=S.user,st=standing();S.prev=statusOf(st);render();
+  if(S.k<=0){await say(note+"Your offer is on file ("+money(u.floor)+(u.party>1?" each":"")+", "+setupText(u)+"), but "+S.sc.fn+" isn't oversold right now. I'll switch you in if that changes.");return}
+  var extraLine='';
+  if(extrasList(u).length){
+    var a=ghostRate(S,u),b=ghostRate(S,Object.assign({},u,{lounge:false,hotel:null,upg:'none'}));
+    extraLine=" Extras cost Delta money, so they lower the cash price that can win: "+(a==null?"no cash price wins with them right now":"the going rate with them is "+money(a)+(u.party>1?" per person":""))+(b!=null?" ("+money(b)+" without)":"")+".";
+  }
+  if(st.won){
+    S.offer=null;render();
+    var ex=[],longWait=st.parts.some(function(x){return x.f.depLate>=HOTEL_H});
+    if(u.upg&&u.upg!=='none')ex.push(UPGN[u.upg]+(u.party>1?' for everyone':''));
+    if(u.lounge)ex.push('Delta Sky Club access'+(u.party>1?' for everyone':''));
+    if(u.hotel)ex.push((Math.ceil(u.party/2)>1?Math.ceil(u.party/2)+' rooms':'a room')+' at '+HOTELS[u.hotel].name);
+    else if(longWait)ex.push("Delta's standard hotel voucher");
+    var more=st.payout>u.floor?" That's "+money(st.payout-u.floor)+" per person above your price, because the clearing price is set by the other offers, not yours.":"";
+    var splitNote=st.parts.length>1?" Your party is split across routes, as you allowed.":(u.party>1?" Your party stays together.":"");
+    await say(note+"Deal. "+(u.party>1?"Your party of "+u.party+" is moved to ":"You're moved to ")+partsText(st)+", "+lateOf(st).toFixed(1)+" hours later than planned. You get "+payLine(st)+(ex.length?", plus "+ex.join(' and '):"")+"."+splitNote+more+extraLine+" It's provisional until the gate closes, and I'll tell you if anything changes.");
+    setChips(["Withdraw my offer","What's my status?"]);return;
+  }
+  var G=ghostRate(S,u),msg=note;
+  if(G==null)msg+="At flexibility "+u.tier+(u.party>1?" for a party of "+u.party+(u.split?"":" staying together"):"")+" no Delta route fits right now, so I can't place you yet. ";
+  else msg+="Not yet. At flexibility "+u.tier+(u.party>1?" for your party of "+u.party:"")+(extrasList(u).length?" with your extras":"")+", the going rate is "+money(G)+(u.form&&u.form!=="cash"?" in value":"")+(u.party>1?" per person":"")+", under your "+money(u.floor)+". ";
+  var chips=[],w=null,t;
+  var biggest=Math.max.apply(null,S.flights.map(function(f){return f.seats}));
+  if(u.party>1&&!u.split){
+    var gs=ghostRate(S,Object.assign({},u,{split:true}));
+    if(gs!=null&&(G==null||gs>G)){msg+="You need "+u.party+" seats together and the biggest open block is "+biggest+". If you're OK splitting up, the rate would be "+money(gs)+". ";chips.push("We're OK to split up")}
+  }
+  for(t=u.tier+1;t<=5&&!w;t++){var r2=ghostRate(S,withTier(u,t));if(r2!=null&&r2>=u.floor)w={tier:t,rate:r2}}
+  if(w){msg+="At flexibility "+w.tier+" (up to "+TIER[w.tier]+" h late) you'd get about "+money(w.rate)+". ";chips.push("Set flexibility to "+w.tier)}
+  if(extrasList(u).length){var nb=ghostRate(S,Object.assign({},u,{lounge:false,hotel:null,upg:'none'}));if(nb!=null&&nb>=u.floor){msg+="Without the extras the rate is "+money(nb)+". ";chips.push("Drop the extras")}}
+  if(G!=null)chips.push("I'll take $"+G);
+  S.offer=null;
+  if(G!=null){var cn=makeCounter(u,G);if(cn){S.offer=cn;render();msg+="Delta has a counter-offer. "+offerSentence(cn)+" Take it, or keep waiting: your own offer stays in, and I'll switch you over as soon as the rate reaches your price.";chips.unshift("Accept Delta's offer","Keep waiting")}}
+  if(!S.offer)msg+="Your offer stays in, and I'll switch you over as soon as the rate reaches your price.";
+  await say(msg);if(!S.offer)chips.push("Withdraw my offer");setChips(chips);
+}
+
+async function respond(p){
+  if(p.cmd==='next'){loadNext();return}
+  if(S.minutes<=0){await say("The gate has closed, so bidding is over. "+(S.user?"Check the board for your final result.":"You kept your original seat on "+S.sc.fn+"."));return}
+  if(S.deal&&p.cmd!=='status'){await say("Your deal is locked in at "+payLine(standing())+", so there's nothing left to negotiate. Say \"next demo flight\" to try another flight.");setChips(["Next demo flight"]);return}
+  if(p.cmd==='accept'){
+    if(!S.offer)await say("There's no offer from Delta on the table right now. Tell me your price and I'll negotiate for you.");
+    else await acceptOffer();
+    return;
+  }
+  if(p.cmd==='decline'){
+    if(!S.offer)await say("There's no offer from Delta to turn down right now.");
+    else await declineOffer();
+    return;
+  }
+  var cur=S.user?{tier:S.user.tier,lounge:S.user.lounge,hotel:S.user.hotel,party:S.user.party,split:S.user.split,form:S.user.form,upg:S.user.upg}:readControls();
+  if(p.cmd==='withdraw'){
+    if(!S.user)await say("You don't have an offer in yet, so there's nothing to withdraw.");
+    else{S.user=null;S.prev=null;S.offer=null;render();await say("Withdrawn. You keep your seat"+(cur.party>1?"s":"")+" on "+S.sc.fn+" and nothing changes for you.")}
+    setChips(["$400, flexibility 3"]);return;
+  }
+  if(p.cmd==='rates'){
+    if(S.k<=0){await say(""+S.sc.fn+" isn't oversold right now, so nobody is being paid to move.");return}
+    var o=setupOf(p,cur),xt=(o.lounge||o.hotel)?" with "+extrasList(o).join(' and '):"",who=o.party>1?" for a party of "+o.party+(o.split?" (split OK)":" together"):"";
+    if(p.tier!==null){
+      var g=ghostRate(S,o);
+      await say(g==null?"No Delta route fits"+who+" at flexibility "+o.tier+" right now.":"At flexibility "+o.tier+" (up to "+TIER[o.tier]+" h late)"+who+xt+", the going rate is "+money(g)+" cash per person today. Ask at or under that and you're in.");
+      if(g!=null)setChips(["I'll take $"+g+", flexibility "+o.tier]);
+      return;
+    }
+    var lines=[1,2,3,4,5].map(function(t){var g2=ghostRate(S,withTier(o,t));return "Flexibility "+t+" (up to "+TIER[t]+" h late): "+(g2==null?"no route fits":money(g2))});
+    await say("Going rate in cash per person today"+who+xt+":\n"+lines.join("\n")+"\n\nTell me your price and I'll negotiate for it.");
+    var cs=[];[3,4].forEach(function(t){var g3=ghostRate(S,withTier(o,t));if(g3!=null)cs.push("I'll take $"+g3+", flexibility "+t)});
+    setChips(cs);return;
+  }
+  if(p.cmd==='status'){
+    var st=standing();
+    if(!S.user)await say("You haven't made an offer yet. Tell me your price, how flexible you are, who's travelling, and any extras you'd like.");
+    else if(st.won)await say("You're selected for "+partsShort(st)+", paid "+payLine(st)+". Provisional until the gate closes.");
+    else await say("Your offer of "+money(S.user.floor)+(S.user.party>1?" each":"")+" at flexibility "+S.user.tier+(S.user.party>1?" for a party of "+S.user.party:"")+" is in but not selected yet. I'm watching the board.");
+    return;
+  }
+  if(p.amounts.length||p.tier!==null||p.lounge!==null||p.hotel!==null||p.party!==null||p.split!==null||p.form!==null||p.upg!==null){
+    var o2=setupOf(p,cur),note='';
+    var floor=p.amounts.length?Math.min.apply(null,p.amounts):(S.user?S.user.floor:null);
+    if(p.hours!==null&&TIER[o2.tier]!==p.hours)note+="I set flexibility "+o2.tier+" (up to "+TIER[o2.tier]+" h late), the closest level at or under "+hoursText(p.hours)+". ";
+    if(p.split===true&&o2.party<2)note+="You're travelling alone, so there's no one to split from. ";
+    if(floor==null){
+      setControls({floor:null,tier:o2.tier,lounge:o2.lounge,hotel:o2.hotel,party:o2.party,split:o2.split,form:o2.form,upg:o2.upg});render();
+      await say(note+"Noted: "+setupText(o2)+". What price per person would make this worth it for you?");
+      var g1=ghostRate(S,o2);
+      setChips(g1!=null?["I'll take $"+g1]:[]);return;
+    }
+    if(floor>CAP){floor=CAP;note+="Offers are capped at "+money(CAP)+" per person, so I entered that. "}
+    if(p.amounts.length>1)note+="You gave two numbers. I'm using the lower one, "+money(floor)+": you're paid the clearing price either way, so asking more can't raise your payout. ";
+    if(o2.party>1&&p.amounts.length)note+="Prices are per person, so "+money(floor)+" × "+o2.party+" is "+money(floor*o2.party)+" for your party. ";
+    setOffer({floor:floor,tier:o2.tier,lounge:o2.lounge,hotel:o2.hotel,party:o2.party,split:o2.split,form:o2.form,upg:o2.upg});
+    await announce(note);return;
+  }
+  await say("Tell me what it would take for you to give up your seat on "+S.sc.fn+": a price per person, how flexible you are (1 to 5), who's travelling with you, and any extras like Delta Sky Club access or an airport hotel room. For example: \"Family of 3, $400 each, flexibility 3, with Sky Club access.\" Or ask me for the going rate.");
+  setChips(["$400, flexibility 3","Family of 3, $300 each, flexibility 4","What's the going rate?"]);
+}
+
+function send(text){
+  text=text.trim();if(!text)return;
+  addMsg(text,'me');
+  var p=parse(text);
+  queue=queue.then(function(){return respond(p)});
+}
+
+/* ---------- controls ---------- */
+function applyFromControls(label){
+  syncPartyUi();
+  if(!S.user){render();return}
+  var c=readControls();
+  setOffer({floor:S.user.floor,tier:c.tier,lounge:c.lounge,hotel:c.hotel,party:c.party,split:c.split,form:c.form,upg:c.upg});
+  addMsg(label,'sys');
+  queue=queue.then(function(){return announce('')});
+}
+$('flex').addEventListener('change',function(){applyFromControls('You set flexibility to '+this.value+' (up to '+TIER[+this.value]+' h late)')});
+$('lounge').addEventListener('change',function(){applyFromControls('You '+(this.checked?'added':'removed')+' Delta Sky Club access')});
+$('hotel').addEventListener('change',function(){$('hotelPick').disabled=!this.checked;applyFromControls('You '+(this.checked?'added':'removed')+' an airport hotel room')});
+$('hotelPick').addEventListener('change',function(){applyFromControls('You chose '+HOTELS[this.value].short)});
+$('form').addEventListener('change',function(){applyFromControls('You chose to be paid as '+(this.value==='cash'?'cash':this.value==='voucher'?'a travel voucher':'SkyMiles'))});
+$('upg').addEventListener('change',function(){applyFromControls(this.value==='none'?'You removed the upgrade':'You asked for '+UPGN[this.value])});
+$('party').addEventListener('change',function(){applyFromControls('You set your party to '+people(+this.value))});
+$('split').addEventListener('change',function(){applyFromControls('You '+(this.checked?'allowed splitting up':'chose to stay together'))});
+$('price').addEventListener('input',renderOffer);
+function placeFromControls(){
+  var c=readControls();
+  if(!(c.price>=20&&c.price<=CAP)){$('hint').textContent='Enter a cash price between $20 and '+money(CAP)+' per person.';$('price').focus();return}
+  setOffer({floor:c.price,tier:c.tier,lounge:c.lounge,hotel:c.hotel,party:c.party,split:c.split,form:c.form,upg:c.upg});
+  addMsg('You offered '+money(c.price)+(c.party>1?' each':'')+' · flexibility '+c.tier+(c.party>1?' · '+people(c.party)+(c.split?', may split':', together'):'')+(extrasList(c).length?' · '+extrasList(c).join(', '):''),'sys');
+  queue=queue.then(function(){return announce('')});
+}
+$('place').addEventListener('click',placeFromControls);
+$('price').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();placeFromControls()}});
+$('withdraw').addEventListener('click',function(){send('withdraw my offer')});
+
+/* ---------- board updates ---------- */
+function tick(){
+  if(S.minutes<=0)return;
+  ticks++;S.minutes-=5;
+  var parts=[];
+  if(rand()<0.35&&S.k>0){S.k--;parts.push('1 no-show')}
+  var add=2+Math.floor(rand()*3);for(var i=0;i<add;i++)S.vols.push(newVol());parts.push(add+' new volunteers');
+  if(rand()<0.3){var open=S.flights.filter(function(f){return f.seats>1});if(open.length){var f=open[Math.floor(rand()*open.length)];f.seats--;parts.push('a seat sold on '+f.id)}}
+  addMsg(hhmm(tmins(S.sc.dep)-75+ticks*5)+' · '+parts.join(', '),'sys');
+  var st=standing(),now=statusOf(st),prev=S.prev;
+  var airMsg=airlineMoves(st);
+  render();
+  queue=queue.then(async function(){
+    if(S.minutes<=0){
+      if(!S.user)await say("The gate is closed. You kept your seat on "+S.sc.fn+".");
+      else if(st.won)await say("Gate closed and your rebooking is confirmed: "+partsShort(st)+", "+payLine(st)+(extrasList(S.user).length?", plus "+extrasList(S.user).join(' and '):"")+". Please collect your pass"+(S.user.party>1?"es":"")+" and vouchers at the Delta desk.");
+      else await say("Gate closed. You weren't selected, so you keep your seat"+(S.user.party>1?"s":"")+" on "+S.sc.fn+".");
+      S.prev=now;S.offer=null;render();setChips(["Next demo flight"]);return;
+    }
+    if(S.user&&prev!==null&&now!==prev){
+      if(now==='SELECTED')await say("Good news: the rate reached your price. You're now selected for "+partsShort(st)+" at "+payLine(st)+".");
+      else if(now==='WATCHING')await say("Heads up: you've dropped out of the selection because the going rate at flexibility "+S.user.tier+" fell below "+money(S.user.floor)+". I'm still watching.");
+      else if(now==='NOT NEEDED')await say(S.sc.fn+" is no longer oversold, so nobody has to move. Your offer stays on file in case that changes.");
+    }
+    S.prev=now;
+    if(airMsg){await say(airMsg);setChips(S.offer?(S.offer.kind==='counter'?["Accept Delta's offer","Keep waiting"]:["Accept Delta's offer","I'll name my own price"]):[])}
+  });
+}
+
+/* ---------- start ---------- */
+function start(){
+  init();$('log').innerHTML='';$('price').value='';setControls({floor:null,tier:3,lounge:false,hotel:null,party:1,split:false,form:'cash',upg:'none'});S.offer=makeOpening();renderHeader();render();
+  queue=Promise.resolve().then(async function(){
+    await say("Hi, I'm your AirFly agent. Delta flight "+S.sc.fn+" from Seattle to "+S.D.city+" is oversold by "+S.k+" seats, and Delta will pay people to take a later route. What would it take for you to give up your seat? Give me a price per person, how flexible you are on arrival time (1 is lowest, 5 is highest), who's travelling with you, and any extras you'd like, such as Delta Sky Club access or a hotel room near the airport. I'll negotiate for you until the gate closes.");
+    if(S.offer){
+      await say("Delta has already put an opening offer on the table for you. "+offerSentence(S.offer)+" You can accept it as is, or tell me what you'd want instead.");
+      setChips(["Accept Delta's offer","$400, flexibility 3","What's the going rate?"]);
+    }else setChips(["$400, flexibility 3","Family of 3, $300 each, flexibility 4","What's the going rate?"]);
+  });
+}
+$('form').addEventListener('submit',function(e){e.preventDefault();var v=$('msg').value;$('msg').value='';send(v)});
+$('tick').addEventListener('click',tick);
+$('reset').addEventListener('click',start);
+$('nextFlight').addEventListener('click',loadNext);
+$('aoAccept').addEventListener('click',function(){addMsg('You accepted Delta\'s offer','sys');queue=queue.then(acceptOffer)});
+$('aoLater').addEventListener('click',function(){addMsg(S.offer&&S.offer.kind==='opening'?'You declined the opening offer':'You chose to keep waiting','sys');queue=queue.then(declineOffer)});
+start();
+})();
+</script>
+</body>
+</html>
