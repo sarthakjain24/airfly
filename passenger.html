@@ -267,9 +267,10 @@ input::placeholder{color:#8199b5}
   <p><b>What's real.</b> Each demo flight uses real Delta nonstop flight numbers and times out of Seattle from public schedule listings dated 2025 to 2026; times shift by season, so confirm against Delta before relying on them. The routes labelled "DL via MSP" and "DL via DTW" are connections with typical times, not specific flights. Lounge and hotel prices are typical published rates, not live quotes. Which flight is oversold, the open seat counts, every other passenger and Delta's offers are simulated.</p>
   <p><b>This prototype.</b> Protected passengers are handled in the Python engine, which doesn't have the lounge, hotel or Delta data yet. The agent reads plain sentences with simple rules, not a language model.</p>
 </footer>
-<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made.</p>
+<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made. If the AI chat is switched on, the text you type is sent to an AI service to interpret it, so don't enter personal information.</p>
 
 
+<script src="config.js"></script>
 <script>
 (function(){
 'use strict';
@@ -904,11 +905,41 @@ async function respond(p){
   setChips(["$400, flexibility 3","Family of 3, $300 each, flexibility 4","What's the going rate?"]);
 }
 
+/* ---------- optional LLM layer (Cloudflare Worker, see README) ---------- */
+var API=(window.AIRFLY_API||'').replace(/\/$/,'');
+async function callApi(payload,ms){
+  if(!API)return null;
+  var ctl=new AbortController(),t=setTimeout(function(){ctl.abort()},ms||9000);
+  try{
+    var r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctl.signal});
+    if(!r.ok)return null;return await r.json();
+  }catch(e){return null}finally{clearTimeout(t)}
+}
+function fromLLM(r,rule){
+  var cmd={accept:'accept',decline:'decline',withdraw:'withdraw',rates:'rates',status:'status',next:'next'}[r.intent]||null;
+  var p={amounts:[],tier:null,hours:null,lounge:null,hotel:null,party:null,split:null,cmd:cmd,form:null,upg:null};
+  if(r.price!=null)p.amounts=[r.price];else if(r.intent==='offer'&&rule.amounts.length)p.amounts=rule.amounts;
+  if(r.flexibility!=null)p.tier=r.flexibility;
+  else if(r.hours!=null){p.hours=r.hours;p.tier=tierFromHours(r.hours)}
+  if(r.party!=null)p.party=r.party;
+  p.split=r.split;p.lounge=r.lounge;p.hotel=r.hotel;p.form=r.form;p.upg=r.upgrade;
+  return p;
+}
 function send(text){
   text=text.trim();if(!text)return;
   addMsg(text,'me');
-  var p=parse(text);
-  queue=queue.then(function(){return respond(p)});
+  var rule=parse(text);
+  queue=queue.then(async function(){
+    var p=rule;
+    if(API){
+      var r=await callApi({mode:'passenger',message:text,context:{flight:S.sc.fn,dest:S.D.city,hasAirlineOffer:!!S.offer,hasUserOffer:!!S.user,dealLocked:!!S.deal}});
+      if(r&&r.intent){
+        if((r.intent==='question'||r.intent==='other')&&r.answer){await say(r.answer);return}
+        p=fromLLM(r,rule);
+      }
+    }
+    return respond(p);
+  });
 }
 
 /* ---------- controls ---------- */

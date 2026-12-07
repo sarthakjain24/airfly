@@ -257,9 +257,10 @@ button,input,select{font:inherit;color:inherit}
   <p><b>Why sweeteners.</b> A Sky Club visit costs Delta about $50 and a hotel room $105 to $150, but a passenger usually values them below their cost, so offering them can be cheaper than cash only when the passenger values them more than Delta pays. The console shows the true total cost either way, so you can see which mix is cheapest.</p>
   <p><b>What's real.</b> Flight numbers and nonstop times are from public Delta schedule listings (2025 to 2026) and may differ by season; the Minneapolis and Detroit connections on Atlanta flights use typical times, not specific flight numbers. Lounge and hotel prices are typical published rates. The oversold flight, seat counts, passengers and their prices are simulated, and customers answer by simple rules, not like real people.</p>
 </footer>
-<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made.</p>
+<p class="disclaimer" style="max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--dim);font-size:12px">AirFly is an independent prototype. It is not affiliated with, endorsed by or connected to Delta Air Lines. Delta names, flight numbers and schedule data are used only to illustrate a realistic demo; passengers, seat counts and offers are simulated and no bookings are made. If the AI chat is switched on, the text you type is sent to an AI service to interpret it, so don't enter personal information.</p>
 
 
+<script src="config.js"></script>
 <script>
 (function(){
 'use strict';
@@ -719,21 +720,37 @@ function renderDeal(){
   b.addEventListener('click',confirmDeal);
   [h,p1,p2,b].forEach(function(e){d.appendChild(e)});
 }
-function makeOffer(){
-  var neg=S.neg,x=paxById(neg.pid);if(!neg||neg.deal)return;
+/* ---------- optional LLM layer (Cloudflare Worker, see README) ---------- */
+var API=(window.AIRFLY_API||'').replace(/\/$/,'');
+async function callApi(payload,ms){
+  if(!API)return null;
+  var ctl=new AbortController(),t=setTimeout(function(){ctl.abort()},ms||9000);
+  try{
+    var r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctl.signal});
+    if(!r.ok)return null;return await r.json();
+  }catch(e){return null}finally{clearTimeout(t)}
+}
+async function makeOffer(){
+  var neg=S.neg,x=paxById(neg.pid);if(!neg||neg.deal||neg.busy)return;
   var cash=parseFloat($('dPrice').value);
   if(!(cash>=20&&cash<=CAP)){addLog('sys','Enter an offer between $20 and '+money(CAP)+' per person.');return}
   var ex=extrasText(neg.setup);
   addLog('me','You offer '+money(cash)+' each'+(x.size>1?' ('+money(cash*x.size)+' for the party)':'')+(neg.setup.form!=='cash'?', paid as '+payAmt(cash,neg.setup.form):'')+(ex?' plus '+ex:'')+'.');
   neg.lastOffer=cash;
-  var r=customerReply(x,neg,cash);
+  var r=customerReply(x,neg,cash),first=neg.lastCounter===null,text,llm=null;
+  if(API){
+    neg.busy=true;$('dOffer').disabled=true;
+    llm=await callApi({mode:'customer',decision:r.accept?'accept':'counter',offer:cash,counter:r.accept?null:r.counter,party:x.size,round:neg.log.length,volunteer:x.volunteer,form:neg.setup.form,extras:ex?ex.split(' + '):[]},8000);
+    neg.busy=false;
+    if(S.neg!==neg){return}
+  }
+  var said=llm&&llm.reply?llm.reply:null;
   if(r.accept){
-    addLog('cu','Deal. '+money(cash)+' each works for me.');
+    addLog('cu',said||('Deal. '+money(cash)+' each works for me.'));
     neg.deal={cash:cash,placement:bestPlacement(x,neg.setup,cash)};
   }else{
-    var first=neg.lastCounter===null;
     neg.lastCounter=r.counter;
-    addLog('cu',(first?(x.volunteer?'I posted '+money(r.counter)+' in the app. ':'That is too low. '):(r.counter-cash<=15?'We are close. ':'Getting closer. '))+'I would need '+money(r.counter)+' each.');
+    addLog('cu',said||((first?(x.volunteer?'I posted '+money(r.counter)+' in the app. ':'That is too low. '):(r.counter-cash<=15?'We are close. ':'Getting closer. '))+'I would need '+money(r.counter)+' each.'));
   }
   renderDesk();
 }
