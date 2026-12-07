@@ -1,0 +1,8 @@
+name = "airfly-llm"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Comma-separated list of sites allowed to call this Worker. Change to your GitHub Pages address.
+ALLOWED_ORIGINS = "https://sarthakjain24.github.io"
+MODEL = "claude-haiku-5-5"
