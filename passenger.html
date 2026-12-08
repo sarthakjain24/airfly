@@ -249,6 +249,7 @@ input::placeholder{color:#8199b5}
     <div id="pass" class="pass" hidden></div>
     <div class="ctl">
       <button id="tick" class="btn" type="button">Next update (5 min)</button>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)"><input type="checkbox" id="auto" checked> Auto-update every 20 s <span id="autoN" style="font-family:var(--mono)"></span></label>
       <button id="reset" class="btn ghost" type="button">Restart this flight</button>
       <button id="nextFlight" class="btn" type="button">Next demo flight →</button>
     </div>
@@ -411,6 +412,7 @@ function withTier(o,tier){return Object.assign({},o,{tier:tier})}
 
 /* ---------- state ---------- */
 var S,queue=Promise.resolve(),ticks=0;
+var AUTO_SECS=20,autoLeft=AUTO_SECS,autoS=null;
 /* ---------- demo flights ----------
    Nonstop flight numbers and times come from public Delta schedule listings for SEA (2025-26); times shift by season.
    Connections through MSP and DTW use typical times, not specific flight numbers. Each stop is [flight, SEA departs, arrives (local), arrival day offset]. */
@@ -974,6 +976,7 @@ $('withdraw').addEventListener('click',function(){send('withdraw my offer')});
 /* ---------- board updates ---------- */
 function tick(){
   if(S.minutes<=0)return;
+  autoLeft=AUTO_SECS;
   ticks++;S.minutes-=5;
   var parts=[];
   if(rand()<0.35&&S.k>0){S.k--;parts.push('1 no-show')}
@@ -997,6 +1000,9 @@ function tick(){
     }
     S.prev=now;
     if(airMsg){await say(airMsg);setChips(S.offer?(S.offer.kind==='counter'?["Accept Delta's offer","Keep waiting"]:["Accept Delta's offer","I'll name my own price"]):[])}
+    else if(S.user&&now===prev&&(now==='SELECTED'||now==='WATCHING'||now==='DEAL LOCKED')){
+      await say('Status at '+hhmm(tmins(S.sc.dep)-75+ticks*5)+': '+(now==='SELECTED'?"you're still selected for "+partsShort(st)+" at "+payLine(st)+'.':now==='DEAL LOCKED'?'your deal is locked in.':"still watching, nothing has changed yet.")+' The gate closes in '+S.minutes+' min.');
+    }
   });
 }
 
@@ -1017,6 +1023,18 @@ $('reset').addEventListener('click',start);
 $('nextFlight').addEventListener('click',loadNext);
 $('aoAccept').addEventListener('click',function(){addMsg('You accepted Delta\'s offer','sys');queue=queue.then(acceptOffer)});
 $('aoLater').addEventListener('click',function(){addMsg(S.offer&&S.offer.kind==='opening'?'You declined the opening offer':'You chose to keep waiting','sys');queue=queue.then(declineOffer)});
+/* auto-update: advance the clock every AUTO_SECS seconds while the gate is open */
+setInterval(function(){
+  var cb=$('auto'),n=$('autoN');
+  if(S!==autoS){autoS=S;autoLeft=AUTO_SECS}
+  if(!cb.checked){n.textContent='(paused)';return}
+  if(S.minutes<=0){n.textContent='';return}
+  if(document.hidden)return;
+  autoLeft--;
+  if(autoLeft<=0){autoLeft=AUTO_SECS;tick()}
+  n.textContent='(next in '+autoLeft+' s)';
+},1000);
+$('auto').addEventListener('change',function(){autoLeft=AUTO_SECS});
 start();
 })();
 </script>
