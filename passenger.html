@@ -226,12 +226,12 @@ input::placeholder{color:#8199b5}
     </style>
     <div class="wrap">
       <table class="tbl">
-        <caption id="ratesCap">Going rate per person by flexibility, and Delta's posted offer</caption>
-        <thead><tr><th>Flexibility</th><th>Arrive up to</th><th class="r">Cash</th><th class="r">Voucher</th><th class="r">SkyMiles</th><th class="r">Delta offer</th><th class="r">Change</th></tr></thead>
+        <caption id="ratesCap">Going rate per person by flexibility, and how you are paid</caption>
+        <thead><tr><th>Flexibility</th><th>Arrive up to</th><th class="r">Cash</th><th class="r">Voucher</th><th class="r">SkyMiles</th><th class="r">Change</th></tr></thead>
         <tbody id="rates"></tbody>
       </table>
     </div>
-    <p style="color:var(--dim);font-size:12px;margin:-8px 0 12px">The going rate is the most you can ask and still be chosen. It often matches across flexibility levels because the same competing volunteer sets it, so extra flexibility mainly makes you easier to place. Delta's posted offer (simulated) starts lower and climbs with flexibility, since a later arrival costs you more. Routes below show the rate for taking that one route.</p>
+    <p style="color:var(--dim);font-size:12px;margin:-8px 0 12px">More flexibility opens more routes, including later flights with emptier cabins, where giving you a seat costs Delta less than on a nearly full evening flight. So the rate you can ask and still be chosen usually rises with flexibility. Long waits add hotel and meal costs for Delta, which caps the gain. Rates move as volunteers arrive, no-shows happen and seats sell.</p>
     <div class="wrap">
       <table class="tbl">
         <caption id="routesCap">Delta rebooking routes (sample seat counts)</caption>
@@ -441,7 +441,7 @@ function buildScenario(idx,rnd){
   function add(id,note,dep,d,arr,ad,cost){
     var depS=tmins(dep)+1440*d,arrS=tmins(arr)+1440*ad-D.tz*60,dl=(depS-depO)/60;
     if(dl<=0.01)return;
-    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:cost});
+    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:Math.round(D.fare*500*Math.exp(-dl/12))+(cost>20?15:0)});
   }
   D.stops.forEach(function(s){
     [0,1].forEach(function(d){
@@ -679,7 +679,7 @@ function render(){
   });
 
   var ctl=readControls();
-  $('ratesCap').textContent='Going rate per person by flexibility, and Delta\'s posted offer'+(ctl.party>1?' (party of '+ctl.party+(ctl.split?', split OK':', together')+')':'')+(ctl.lounge||ctl.hotel||ctl.upg!=='none'?' with your extras':'');
+  $('ratesCap').textContent='Going rate per person by flexibility, and how you are paid'+(ctl.party>1?' (party of '+ctl.party+(ctl.split?', split OK':', together')+')':'')+(ctl.lounge||ctl.hotel||ctl.upg!=='none'?' with your extras':'');
   $('rates').innerHTML='';
   var sig=[ctl.party,ctl.split,ctl.lounge,ctl.hotel,ctl.upg,S.sc&&S.sc.fn].join('|'),now0={sig:sig};
   [1,2,3,4,5].forEach(function(t){
@@ -691,10 +691,10 @@ function render(){
     else if(cash!=null&&old!=null)chg='–';
     var none=S.k<=0?'not needed':'none fits';
     var tr=document.createElement('tr');if(t===ctl.tier)tr.className='sel';
-    [String(t),TIER[t]+' h late',cash==null?none:money(cash),vo==null?'–':money(Math.round(vo/VOUCHER_VAL/5)*5),mi==null?'–':(Math.round(mi/MILE_VAL/100)*100).toLocaleString('en-US'),cash==null?'–':money(Math.max(30,Math.round(cash*[0.55,0.65,0.75,0.85,0.95][t-1]/5)*5)),chg].forEach(function(v,k){
+    [String(t),TIER[t]+' h late',cash==null?none:money(cash),vo==null?'–':money(Math.round(vo/VOUCHER_VAL/5)*5),mi==null?'–':(Math.round(mi/MILE_VAL/100)*100).toLocaleString('en-US'),chg].forEach(function(v,k){
       var td=document.createElement('td');td.textContent=v;if(k>=2)td.className='r';
-      if(k===6&&v.charAt(0)==='▲')td.style.color='var(--ok)';
-      if(k===6&&v.charAt(0)==='▼')td.style.color='var(--bad)';
+      if(k===5&&v.charAt(0)==='▲')td.style.color='var(--ok)';
+      if(k===5&&v.charAt(0)==='▼')td.style.color='var(--bad)';
       tr.appendChild(td)});
     $('rates').appendChild(tr);
   });
