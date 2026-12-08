@@ -526,7 +526,8 @@ function placementFor(o,value){
 }
 function offerSentence(O){
   var parts=partsOf(O.vec),late=Math.max.apply(null,parts.map(function(x){return x.f.arrLate})),ex=extrasList(O);
-  return 'Delta offers '+payAmt(O.value,O.form)+(O.party>1?' each':'')+(ex.length?', plus '+ex.join(' and ')+',':'')+' to move '+(O.party>1?'your party of '+O.party:'you')+' to '+parts.map(function(x){return (O.party>1?x.n+' on ':'')+x.f.id+' (leaves '+x.f.dep+')'}).join(' + ')+', landing '+late.toFixed(1)+' hours later than planned.';
+  var worth=O.form!=='cash'?' (worth about '+money(O.value)+(O.party>1?' each':'')+')':'',cmp=(O.kind==='opening'&&O.rate!=null)?' For this package the going rate is about '+money(O.rate)+(O.form==='cash'?' cash':' in value')+(O.party>1?' each':'')+', so you may be able to ask for more.':'';
+  return 'Delta offers '+payAmt(O.value,O.form)+(O.party>1?' each':'')+worth+(ex.length?', plus '+ex.join(' and ')+',':'')+' to move '+(O.party>1?'your party of '+O.party:'you')+' to '+parts.map(function(x){return (O.party>1?x.n+' on ':'')+x.f.id+' (leaves '+x.f.dep+')'}).join(' + ')+', landing '+late.toFixed(1)+' hours later than planned.'+cmp;
 }
 function makeOpening(){
   var o=defaultSetup(),r=rand();
@@ -537,7 +538,7 @@ function makeOpening(){
     o.tier=t;var G=ghostRate(S,o);
     if(G!=null){
       var v=Math.max(50,round5(G*(0.5+0.4*rand()))),vec=placementFor(o,v);
-      if(vec)return Object.assign({kind:'opening',value:v,vec:vec},o);
+      if(vec)return Object.assign({kind:'opening',value:v,vec:vec,rate:G},o);
     }
   }
   return null;
@@ -559,7 +560,7 @@ function airlineMoves(st){
     var cap=Math.min(u.floor-5,round5(G*1.05));
     if(O.value<cap&&rand()<0.55){O.value=Math.min(cap,O.value+Math.max(5,round5(G*(0.03+0.05*rand()))));O.vec=placementFor(O,O.value)||O.vec;return "Delta raised its counter-offer. "+offerSentence(O)}
   }else if(O&&O.kind==='opening'){
-    G=ghostRate(S,O);
+    G=ghostRate(S,O);if(G!=null)O.rate=G;
     if(G==null){S.offer=null;return "Delta pulled its opening offer because no route fits it any more."}
     if(O.value<G&&rand()<0.35){O.value=Math.min(round5(G),O.value+Math.max(5,round5(G*0.06)));O.vec=placementFor(O,O.value)||O.vec;return "Delta raised its offer. "+offerSentence(O)}
   }else if(!O&&u&&ticks>=S.cool&&!(st&&st.won)){
