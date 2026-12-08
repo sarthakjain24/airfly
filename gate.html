@@ -401,7 +401,7 @@ function buildScenario(idx,rnd){
   function add(id,note,dep,d,arr,ad,cost){
     var depS=tmins(dep)+1440*d,arrS=tmins(arr)+1440*ad-D.tz*60,dl=(depS-depO)/60;
     if(dl<=0.01)return;
-    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:cost});
+    cand.push({id:id,note:note,dep:dep+(d?' +1d':''),arr:arr+(ad?' +'+ad+'d':''),depLate:Math.round(dl*100)/100,arrLate:Math.round((arrS-arrO)/60*100)/100,seats:1,seatCost:Math.round(D.fare*500*Math.exp(-dl/12))+(cost>20?15:0)});
   }
   D.stops.forEach(function(s){
     [0,1].forEach(function(d){
