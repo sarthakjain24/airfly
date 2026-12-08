@@ -226,16 +226,16 @@ input::placeholder{color:#8199b5}
     </style>
     <div class="wrap">
       <table class="tbl">
-        <caption id="ratesCap">Going rate per person today, by flexibility and how you are paid</caption>
-        <thead><tr><th>Flexibility</th><th>Arrive up to</th><th class="r">Cash</th><th class="r">Voucher</th><th class="r">SkyMiles</th><th>Route</th><th class="r">Change</th></tr></thead>
+        <caption id="ratesCap">Going rate per person by flexibility, and Delta's posted offer</caption>
+        <thead><tr><th>Flexibility</th><th>Arrive up to</th><th class="r">Cash</th><th class="r">Voucher</th><th class="r">SkyMiles</th><th class="r">Delta offer</th><th class="r">Change</th></tr></thead>
         <tbody id="rates"></tbody>
       </table>
     </div>
-    <p style="color:var(--dim);font-size:12px;margin:-8px 0 12px">Rates can match across flexibility levels when the same competing volunteer sets the price. Flexibility then changes which routes you can be placed on (see Route), and whether you are chosen at all. Rates move as volunteers arrive, no-shows happen and seats sell.</p>
+    <p style="color:var(--dim);font-size:12px;margin:-8px 0 12px">The going rate is the most you can ask and still be chosen. It often matches across flexibility levels because the same competing volunteer sets it, so extra flexibility mainly makes you easier to place. Delta's posted offer (simulated) starts lower and climbs with flexibility, since a later arrival costs you more. Routes below show the rate for taking that one route.</p>
     <div class="wrap">
       <table class="tbl">
         <caption id="routesCap">Delta rebooking routes (sample seat counts)</caption>
-        <thead><tr><th>Route</th><th>Leaves SEA</th><th id="thLands">Lands</th><th class="r">Late</th><th class="r">Open</th><th class="r">Held</th></tr></thead>
+        <thead><tr><th>Route</th><th>Leaves SEA</th><th id="thLands">Lands</th><th class="r">Late</th><th class="r">Open</th><th class="r">Held</th><th class="r">Cash rate</th></tr></thead>
         <tbody id="flights"></tbody>
       </table>
     </div>
@@ -310,7 +310,7 @@ function newVol(){
 
 /* ---------- auction engine (JS port of airfly/auction.py, plus extras and parties) ---------- */
 function rebookCost(f){return f.seatCost+(f.depLate>=HOTEL_H?HOTEL_STD:0)+(f.depLate>=MEAL_H?MEAL:0)}
-function feasible(p,f){return !p.protected&&p.ask<=CAP&&f.arrLate<=p.maxDelay}
+function feasible(p,f){return !p.protected&&p.ask<=CAP&&f.arrLate<=p.maxDelay&&f.arrLate>(p.minDelay||0)}
 /* All the ways a party can be placed: a vector of seats used on each route.
    Together: the whole party on one route. Split: any mix across routes. */
 function optionsFor(p,flights){
@@ -400,7 +400,7 @@ function critical(pool,flights,k,id){
 }
 function hotelRate(key){return key?HOTELS[key].rate:0}
 function asPassenger(id,o,ask){
-  return {id:id,ask:ask,maxDelay:TIER[o.tier],protected:false,lounge:!!o.lounge,hotel:hotelRate(o.hotel),payf:FORMF[o.form||'cash'],upgc:UPGC[o.upg||'none'],size:o.party||1,split:!!o.split&&(o.party||1)>1};
+  return {id:id,ask:ask,maxDelay:o.maxD!=null?o.maxD:TIER[o.tier],minDelay:o.minDelay||0,protected:false,lounge:!!o.lounge,hotel:hotelRate(o.hotel),payf:FORMF[o.form||'cash'],upgc:UPGC[o.upg||'none'],size:o.party||1,split:!!o.split&&(o.party||1)>1};
 }
 /* going rate for a setup: the most cash per person that still gets the party chosen */
 function ghostRate(S,o){
@@ -661,7 +661,7 @@ function render(){
   var used=S.flights.map(function(){return 0}),mine=S.flights.map(function(){return 0});
   r.assign.forEach(function(vec,id){vec.forEach(function(n,j){used[j]+=n;if(id==='YOU')mine[j]=n})});
   if(S.deal)S.deal.vec.forEach(function(n,j){mine[j]=n});
-  $('flights').innerHTML='';
+  $('flights').innerHTML='';var ctlR=readControls();
   S.flights.forEach(function(f,j){
     var tr=document.createElement('tr');if(mine[j])tr.className='you';
     var c1=document.createElement('td');c1.textContent=f.id;
@@ -672,11 +672,14 @@ function render(){
     var c4=document.createElement('td');c4.className='r';c4.textContent=lateText(f);
     var c5=document.createElement('td');c5.className='r';c5.textContent=f.seats;
     var c6=document.createElement('td');c6.className='r';c6.textContent=used[j];
-    [c1,c2,c3,c4,c5,c6].forEach(function(c){tr.appendChild(c)});$('flights').appendChild(tr);
+    var c7=document.createElement('td');c7.className='r';
+    var rc=ctlR,gr=(S.k>0&&f.seats>0)?ghostRate(S,Object.assign({},rc,{form:'cash',minDelay:f.arrLate-0.01,maxD:f.arrLate})):null;
+    c7.textContent=gr==null?'–':money(gr);
+    [c1,c2,c3,c4,c5,c6,c7].forEach(function(c){tr.appendChild(c)});$('flights').appendChild(tr);
   });
 
   var ctl=readControls();
-  $('ratesCap').textContent='Going rate per person today, by flexibility and how you are paid'+(ctl.party>1?' (party of '+ctl.party+(ctl.split?', split OK':', together')+')':'')+(ctl.lounge||ctl.hotel||ctl.upg!=='none'?' with your extras':'');
+  $('ratesCap').textContent='Going rate per person by flexibility, and Delta\'s posted offer'+(ctl.party>1?' (party of '+ctl.party+(ctl.split?', split OK':', together')+')':'')+(ctl.lounge||ctl.hotel||ctl.upg!=='none'?' with your extras':'');
   $('rates').innerHTML='';
   var sig=[ctl.party,ctl.split,ctl.lounge,ctl.hotel,ctl.upg,S.sc&&S.sc.fn].join('|'),now0={sig:sig};
   [1,2,3,4,5].forEach(function(t){
@@ -688,8 +691,8 @@ function render(){
     else if(cash!=null&&old!=null)chg='–';
     var none=S.k<=0?'not needed':'none fits';
     var tr=document.createElement('tr');if(t===ctl.tier)tr.className='sel';
-    [String(t),TIER[t]+' h late',cash==null?none:money(cash),vo==null?'–':money(Math.round(vo/VOUCHER_VAL/5)*5),mi==null?'–':(Math.round(mi/MILE_VAL/100)*100).toLocaleString('en-US'),rt,chg].forEach(function(v,k){
-      var td=document.createElement('td');td.textContent=v;if(k>=2&&k!==5)td.className='r';if(k===6)td.className='r';
+    [String(t),TIER[t]+' h late',cash==null?none:money(cash),vo==null?'–':money(Math.round(vo/VOUCHER_VAL/5)*5),mi==null?'–':(Math.round(mi/MILE_VAL/100)*100).toLocaleString('en-US'),cash==null?'–':money(Math.max(30,Math.round(cash*[0.55,0.65,0.75,0.85,0.95][t-1]/5)*5)),chg].forEach(function(v,k){
+      var td=document.createElement('td');td.textContent=v;if(k>=2)td.className='r';
       if(k===6&&v.charAt(0)==='▲')td.style.color='var(--ok)';
       if(k===6&&v.charAt(0)==='▼')td.style.color='var(--bad)';
       tr.appendChild(td)});
